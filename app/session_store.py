@@ -54,6 +54,9 @@ class AnalyticsWorkspaceState:
     complaint_results: dict[str, Any] = field(default_factory=dict)
     rag_pipeline: Any = None
     rag_stats: dict[str, Any] = field(default_factory=dict)
+    rag_lock: Lock = field(default_factory=Lock, repr=False)
+    last_rag_question: str = ""
+    last_rag_hits: list[dict[str, Any]] = field(default_factory=list)
     last_summary_result: dict[str, Any] | None = None
     last_summary_eval: dict[str, Any] | None = None
 

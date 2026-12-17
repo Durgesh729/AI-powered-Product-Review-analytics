@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AI Product Review Analytics & Intelligent Insights</title>
-    <link rel="stylesheet" href="/static/styles.css" />
+    <link rel="stylesheet" href="/static/styles.css?v=20261216" />
 </head>
 <body>
     <div class="app-shell">
@@ -18,8 +18,6 @@
         <aside id="sidebar" class="sidebar">
             <div class="brand">
                 <div class="brand-title">🛍️ Review Analytics AI</div>
-                <div class="brand-sub">FastAPI • NLP • ABSA • RAG • Eval</div>
-                <div id="llm-status-pill" class="pill pill-warn" style="margin-top: 0.6rem;">Checking backend...</div>
             </div>
 
             <nav class="nav-list" aria-label="Dashboard Sections">
@@ -29,8 +27,6 @@
                 <button class="nav-item" data-tab="complaints" onclick="switchTab('complaints', this)">4. Customer Complaints</button>
                 <button class="nav-item" data-tab="insights" onclick="switchTab('insights', this)">5. AI Insights</button>
                 <button class="nav-item" data-tab="rag" onclick="switchTab('rag', this)">6. Ask Your Reviews</button>
-                <button class="nav-item" data-tab="evaluation" onclick="switchTab('evaluation', this)">7. Model Evaluation</button>
-                <button class="nav-item" data-tab="prompts" onclick="switchTab('prompts', this)">8. Prompt Experiments</button>
             </nav>
 
             <div class="sidebar-section">
@@ -42,12 +38,12 @@
 
                 <div id="sample-picker-box">
                     <label class="field-label" for="sample-select">Built-in Dataset</label>
-                    <select id="sample-select" class="input-ctrl" onchange="inspectSelectedDataset()"></select>
+                    <select id="sample-select" class="input-ctrl"></select>
                 </div>
 
                 <div id="upload-picker-box" class="hidden">
                     <label class="field-label" for="csv-upload">Upload CSV File</label>
-                    <input type="file" id="csv-upload" accept=".csv" class="input-ctrl" onchange="inspectSelectedDataset()" />
+                    <input type="file" id="csv-upload" accept=".csv" class="input-ctrl" />
                 </div>
 
                 <label class="field-label" for="max-rows-select">Max Rows to Analyze</label>
@@ -59,50 +55,9 @@
                     <option value="5000">5,000 rows</option>
                 </select>
 
-                <details class="sidebar-details">
-                    <summary>🧭 Column Mapping & Options</summary>
-                    <div class="mapper-grid">
-                        <label>Review Text *</label>
-                        <select id="map-review_text" class="input-ctrl"></select>
-                        <label>Review Title</label>
-                        <select id="map-review_title" class="input-ctrl"></select>
-                        <label>Star Rating</label>
-                        <select id="map-rating" class="input-ctrl"></select>
-                        <label>Product Name/ID</label>
-                        <select id="map-product_name" class="input-ctrl"></select>
-                        <label>Category/Domain</label>
-                        <select id="map-category" class="input-ctrl"></select>
-                        <label>Review Date</label>
-                        <select id="map-date" class="input-ctrl"></select>
-                        <label>Ground Truth Label</label>
-                        <select id="map-sentiment" class="input-ctrl"></select>
-                    </div>
-                    <label class="checkbox-line"><input type="checkbox" id="opt-dedup" checked /> Remove duplicate reviews</label>
-                    <label class="checkbox-line"><input type="checkbox" id="opt-transformer" /> Run MiniLM neural classifier</label>
-                </details>
-
                 <button id="analyze-btn" class="btn btn-primary btn-full" onclick="runDatasetAnalysis()">
                     <span>⚡ Analyze Dataset</span>
                 </button>
-            </div>
-
-            <div class="sidebar-section">
-                <details class="sidebar-details">
-                    <summary>🤖 GenAI / LLM Settings</summary>
-                    <label class="field-label" for="llm-provider">Provider</label>
-                    <select id="llm-provider" class="input-ctrl" onchange="updateLlmBadge()">
-                        <option value="auto">auto (env / key)</option>
-                        <option value="gemini">Google Gemini</option>
-                        <option value="groq">Groq</option>
-                        <option value="openai">OpenAI Compatible</option>
-                        <option value="ollama">Local Ollama</option>
-                        <option value="fallback">Local NLP Fallback</option>
-                    </select>
-                    <label class="field-label" for="llm-api-key">Optional API Key (session only)</label>
-                    <input type="password" id="llm-api-key" class="input-ctrl" placeholder="Never saved to disk" oninput="updateLlmBadge()" />
-                    <label class="field-label" for="llm-model">Optional Model Override</label>
-                    <input type="text" id="llm-model" class="input-ctrl" placeholder="e.g., gemini-2.0-flash" />
-                </details>
             </div>
         </aside>
 
@@ -151,22 +106,10 @@
                         <div id="preprocessing-log-table" class="table-wrap"></div>
                     </details>
                 </div>
-
-                <div class="card">
-                    <h2>Cleaned Dataset Preview (First 25 Rows)</h2>
-                    <div id="overview-preview-table" class="table-wrap"></div>
-                </div>
             </section>
 
             <!-- TAB 2: SENTIMENT ANALYSIS -->
             <section id="tab-sentiment" class="tab-panel">
-                <div class="alert alert-info">
-                    <strong>Model Probability Transparency:</strong> Primary predictions come from our Multi-Domain
-                    <strong>TF-IDF (1–3) + Logistic Regression</strong> model (<code>predict_proba</code>). The
-                    traditional <strong>Lexicon / VADER-style baseline</strong> outputs a heuristic compound polarity score
-                    (<code>-1.0</code> to <code>+1.0</code>), which is <em>not</em> a calibrated probability.
-                </div>
-
                 <div class="two-col">
                     <div class="card">
                         <h2>Sentiment Distribution</h2>
@@ -194,7 +137,6 @@
                     </div>
                     <textarea id="single-review-input" class="textarea-ctrl" placeholder="Type or paste a product review..."></textarea>
                     <div class="inline-actions">
-                        <label class="checkbox-line"><input type="checkbox" id="single-include-tr" /> Include MiniLM Neural Model</label>
                         <button class="btn btn-primary" onclick="analyzeSingleReview()">🚀 Analyze Individual Review</button>
                     </div>
                     <div id="single-review-output" class="hidden" style="margin-top: 1rem;"></div>
@@ -203,13 +145,20 @@
                 <div class="card">
                     <div class="card-header-row">
                         <h2>Review-Level Sentiment Table</h2>
-                        <select id="sentiment-filter" class="input-ctrl" style="max-width: 220px;" onchange="renderReviewsTable()">
-                            <option value="ALL">All Sentiments</option>
-                            <option value="Positive">Positive Only</option>
-                            <option value="Negative">Negative Only</option>
-                            <option value="Neutral">Neutral Only</option>
-                        </select>
+                        <div class="inline-actions">
+                            <label id="sentiment-match-wrap" class="checkbox-line hidden" style="margin-top: 0;">
+                                <input type="checkbox" id="sentiment-match-rating" checked onchange="renderReviewsTable()" />
+                                Match Star Rating / Ground Truth
+                            </label>
+                            <select id="sentiment-filter" class="input-ctrl" style="max-width: 220px;" onchange="renderReviewsTable()">
+                                <option value="ALL">All Sentiments</option>
+                                <option value="Positive">Positive Only</option>
+                                <option value="Negative">Negative Only</option>
+                                <option value="Neutral">Neutral Only</option>
+                            </select>
+                        </div>
                     </div>
+                    <p id="reviews-filter-info" class="muted-text" style="margin-bottom: 0.6rem;"></p>
                     <div id="reviews-sentiment-table" class="table-wrap"></div>
                 </div>
             </section>
@@ -235,17 +184,12 @@
                 <div class="card">
                     <h2>Aspect-Level Statistics</h2>
                     <div id="aspect-stats-table" class="table-wrap"></div>
-                    <details style="margin-top: 1rem;">
-                        <summary class="section-summary">Granular Sub-Aspects (Camera, Heating, Display, etc.)</summary>
-                        <div id="subaspect-stats-table" class="table-wrap"></div>
-                    </details>
                 </div>
 
                 <div class="card">
                     <h2>🧪 Interactive Single-Review ABSA Tester</h2>
                     <input type="text" id="absa-single-input" class="input-ctrl" value="The camera is excellent, but the battery is terrible and the phone heats up." />
                     <div class="inline-actions" style="margin-top: 0.7rem;">
-                        <label class="checkbox-line"><input type="checkbox" id="absa-use-llm" /> Use LLM ABSA (falls back to clause parser if unavailable)</label>
                         <button class="btn btn-primary" onclick="runSingleABSA()">Extract Aspects</button>
                     </div>
                     <div id="absa-single-output" style="margin-top: 1rem;"></div>
@@ -259,64 +203,30 @@
                     <div id="complaints-bar-chart" class="chart-box"></div>
                     <div id="complaints-table" class="table-wrap"></div>
                 </div>
-
-                <div class="two-col">
-                    <div class="card">
-                        <h2>🔤 Top Critical Phrases (N-grams)</h2>
-                        <div id="complaints-ngrams-table" class="table-wrap"></div>
-                    </div>
-                    <div class="card">
-                        <h2>🧩 Discovered NMF Complaint Topics</h2>
-                        <div id="complaints-topics-table" class="table-wrap"></div>
-                    </div>
-                </div>
-
-                <div class="card">
-                    <div class="card-header-row">
-                        <h2>🤖 Optional LLM Structured Complaint Extraction</h2>
-                        <button class="btn btn-secondary" onclick="runLLMComplaints()">Extract via LLM / Fallback</button>
-                    </div>
-                    <div id="complaints-llm-output" style="margin-top: 0.8rem;"></div>
-                </div>
             </section>
 
             <!-- TAB 5: AI INSIGHTS -->
             <section id="tab-insights" class="tab-panel">
-                <div class="card">
-                    <h2>Generative AI Structured Review Insights</h2>
-                    <p class="muted-text">Generates an evidence-grounded 7-section executive report strictly from the uploaded reviews.</p>
-                    <div class="inline-actions" style="margin-top: 0.8rem;">
-                        <select id="insights-prompt-select" class="input-ctrl" style="max-width: 340px;"></select>
-                        <button class="btn btn-primary" onclick="generateInsights()">✨ Generate AI Insights</button>
+                <div class="card insights-hero-card">
+                    <div class="insights-hero-top">
+                        <div>
+                            <h2 style="margin-bottom: 0.3rem;">Executive AI Insights Report</h2>
+                            <p class="muted-text">Generates a single evidence-grounded 8-section Natural-Language Executive Report strictly from the analyzed customer reviews.</p>
+                        </div>
+                        <div class="inline-actions">
+                            <span class="insights-mode-badge">📋 Evidence-Grounded Executive Report</span>
+                            <button id="generate-insights-btn" class="btn btn-primary" onclick="generateInsights()">✨ Generate AI Insights</button>
+                            <button id="download-insights-btn" class="btn btn-secondary hidden" onclick="downloadInsightsReport()">📥 Download Report</button>
+                        </div>
                     </div>
-                    <div id="insights-meta" class="alert alert-info hidden" style="margin-top: 1rem;"></div>
-                    <div id="insights-markdown" class="markdown-body" style="margin-top: 1rem;"></div>
                 </div>
 
-                <div id="insights-eval-card" class="card hidden">
-                    <h2>📏 GenAI Grounding Evaluation & Manual Review</h2>
-                    <div id="insights-eval-scores" class="kpi-grid"></div>
-                    <div class="inline-actions" style="margin-top: 0.8rem;">
-                        <button class="btn btn-secondary" onclick="runLLMJudge()">Run Automated LLM-as-a-Judge (Optional)</button>
+                <div id="insights-markdown" class="insights-report-shell">
+                    <div class="insights-empty-state">
+                        <div class="insights-empty-icon">✨</div>
+                        <h3>Ready to generate your Executive Report</h3>
+                        <p class="muted-text">Click <strong>Generate AI Insights</strong> above to synthesize sentiment trends, top product strengths, weaknesses, recurring complaints, aspect performance, and prioritized recommendations.</p>
                     </div>
-                    <div id="llm-judge-output" style="margin-top: 0.8rem;"></div>
-
-                    <details style="margin-top: 1rem;">
-                        <summary class="section-summary">📝 Submit Manual Human Review Score</summary>
-                        <div class="mapper-grid" style="margin-top: 0.8rem;">
-                            <label>Relevance (1-5)</label><input id="man-rel" type="number" min="1" max="5" value="4" class="input-ctrl" />
-                            <label>Factual Consistency (1-5)</label><input id="man-con" type="number" min="1" max="5" value="4" class="input-ctrl" />
-                            <label>Evidence Coverage (1-5)</label><input id="man-cov" type="number" min="1" max="5" value="4" class="input-ctrl" />
-                            <label>Reviewer Notes</label><input id="man-notes" type="text" class="input-ctrl" placeholder="Optional observations..." />
-                        </div>
-                        <button class="btn btn-primary" style="margin-top: 0.7rem;" onclick="saveManualEval()">Save Manual Evaluation</button>
-                        <div id="man-eval-status" class="muted-text" style="margin-top: 0.4rem;"></div>
-                    </details>
-
-                    <details style="margin-top: 1rem;">
-                        <summary class="section-summary">🔍 Inspect Grounded Prompt Sent to Model</summary>
-                        <pre id="insights-prompt-text" class="code-block"></pre>
-                    </details>
                 </div>
             </section>
 
@@ -324,11 +234,6 @@
             <section id="tab-rag" class="tab-panel">
                 <div class="card">
                     <h2>Ask Your Reviews — Hybrid RAG Chatbot</h2>
-                    <p class="muted-text">
-                        Retrieves relevant reviews using local <code>all-MiniLM-L6-v2</code> dense embeddings + TF-IDF lexical hybrid search.
-                        Explicitly separates <strong>Generated Interpretation</strong> from <strong>Retrieved Evidence</strong> and refuses unsupported queries.
-                    </p>
-                    <div id="rag-stats-bar" class="muted-text" style="margin: 0.5rem 0;"></div>
 
                     <div class="sample-chips" style="margin-top: 0.6rem;">
                         <button class="chip" onclick="askSampleQuestion('What are customers complaining about most?')">Top complaints?</button>
@@ -348,54 +253,9 @@
                     </div>
                 </div>
             </section>
-
-            <!-- TAB 7: MODEL EVALUATION -->
-            <section id="tab-evaluation" class="tab-panel">
-                <div class="card">
-                    <h2>Supervised Sentiment Model Evaluation & Benchmarking</h2>
-                    <div id="eval-label-banner" class="alert alert-info"></div>
-                    <div class="inline-actions">
-                        <label class="checkbox-line"><input type="checkbox" id="eval-include-tr" checked /> Include Local MiniLM-L6-v2 Neural Classifier (CV)</label>
-                        <button class="btn btn-primary" onclick="runModelBenchmark()">📊 Run Live Model Benchmark</button>
-                    </div>
-                    <div id="eval-results-container" style="margin-top: 1rem;"></div>
-                </div>
-
-                <div class="card">
-                    <details>
-                        <summary class="section-summary">📄 Pre-Computed Held-Out Multi-Domain Reports (29,904 Test Reviews across 31 Categories)</summary>
-                        <pre id="precomputed-eval-report" class="code-block"></pre>
-                    </details>
-                </div>
-            </section>
-
-            <!-- TAB 8: PROMPT EXPERIMENTS -->
-            <section id="tab-prompts" class="tab-panel">
-                <div class="card">
-                    <h2>Prompt Engineering Experimentation Lab</h2>
-                    <p class="muted-text">Compare multiple prompt strategies on the identical dataset slice and score them using the 6-dimension GenAI Evaluation Rubric.</p>
-
-                    <div id="prompt-checkboxes" class="sample-chips" style="margin: 0.8rem 0;"></div>
-                    <div class="inline-actions">
-                        <input type="text" id="prompt-exp-notes" class="input-ctrl" placeholder="Experiment notes (optional)..." />
-                        <button class="btn btn-primary" onclick="runPromptExperimentUI()">🧪 Run Prompt Comparison</button>
-                    </div>
-                    <div id="prompt-exp-results" style="margin-top: 1rem;"></div>
-                </div>
-
-                <div class="card">
-                    <details>
-                        <summary class="section-summary">📘 GenAI Evaluation Rubric & Persisted Experiment History</summary>
-                        <div id="rubric-table" class="table-wrap" style="margin-top: 0.7rem;"></div>
-                        <h3 style="margin-top: 1rem;">Saved Experiment History</h3>
-                        <div id="prompt-history-table" class="table-wrap"></div>
-                    </details>
-                </div>
-            </section>
         </main>
     </div>
 
-    <script src="/static/app.js"></script>
+    <script src="/static/app.js?v=20261216"></script>
 </body>
 </html>
-

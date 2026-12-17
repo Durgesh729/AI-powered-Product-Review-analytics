@@ -2,10 +2,9 @@
 FastAPI Application & REST Backend for the
 AI-Powered Product Review Analytics & Intelligent Insights System.
 
-Serves the HTML5 / CSS3 / Vanilla JS 8-tab Analytics Dashboard along with
+Serves the HTML5 / CSS3 / Vanilla JS 6-tab Analytics Dashboard along with
 REST endpoints for ingestion, multi-model sentiment, ABSA, complaint & topic
-extraction, GenAI summarization, RAG review Q&A, model evaluation, and prompt
-engineering experiments.
+extraction, executive AI Insights summarization, and RAG review Q&A.
 """
 
 from __future__ import annotations
@@ -15,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from threading import Lock, Thread
 from typing import Any
 
 import pandas as pd
@@ -31,30 +31,23 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from app.session_store import AnalyticsWorkspaceState, WorkspaceStore, sanitize_records
 from src.aspect_analysis import AspectSentimentAnalyzer, extract_aspects_llm
-from src.complaint_extraction import extract_complaints_from_dataframe, extract_complaints_llm
+from src.complaint_extraction import extract_complaints_from_dataframe
 from src.data_ingestion import detect_columns, load_csv_source, preprocess_dataset
 from src.embeddings import EmbeddingEngine
-from src.evaluation import evaluate_sentiment_models
-from src.genai_evaluation import (
-    EVALUATION_RUBRIC,
-    evaluate_genai_heuristic,
-    evaluate_with_llm_judge,
-    load_genai_evaluation_history,
-    log_genai_evaluation,
-)
+from src.genai_evaluation import evaluate_genai_heuristic, evaluate_with_llm_judge
 from src.llm_client import LLMClient
 from src.prediction import SentimentPredictor
-from src.prompt_experiments import load_prompt_experiment_history, run_prompt_experiment
 from src.rag_pipeline import ReviewRAGPipeline
 from src.sentiment_engine import (
     LexiconSentimentAnalyzer,
     TransformerSentimentAnalyzer,
     analyze_dataframe_sentiment,
     analyze_single_review_multi_model,
+    classify_hybrid_sentiment,
     compute_sentiment_trends,
 )
 from src.summarization import SUMMARY_PROMPT_REGISTRY, generate_ai_summary
-from utils.config import LLMConfig, REPORTS_DIR, SAMPLE_DATASETS
+from utils.config import LLMConfig, SAMPLE_DATASETS
 from utils.helpers import get_logger, sanitize_filename
 
 logger = get_logger(__name__)
@@ -65,8 +58,8 @@ TEMPLATES_DIR = APP_DIR / "templates"
 
 app = FastAPI(
     title="AI-Powered Product Review Analytics & Intelligent Insights API",
-    description="Multi-domain NLP, ABSA, Complaint/Topic Extraction, GenAI Summarization, RAG Q&A, and Model Evaluation API",
-    version="3.0.0",
+    description="Multi-domain NLP, ABSA, Complaint/Topic Extraction, Executive AI Insights, and RAG Q&A API",
+    version="3.1.0",
 )
 
 app.add_middleware(
@@ -93,14 +86,45 @@ except Exception as exc:
 
 lexicon_analyzer = LexiconSentimentAnalyzer()
 _embedder_cache: EmbeddingEngine | None = None
+_embedder_lock = Lock()
 _transformer_cache: TransformerSentimentAnalyzer | None = None
 
 
 def get_embedder() -> EmbeddingEngine:
     global _embedder_cache
-    if _embedder_cache is None:
-        _embedder_cache = EmbeddingEngine()
-    return _embedder_cache
+    with _embedder_lock:
+        if _embedder_cache is None:
+            _embedder_cache = EmbeddingEngine()
+        return _embedder_cache
+
+
+def _ensure_rag_indexed(state: AnalyticsWorkspaceState) -> tuple[ReviewRAGPipeline, dict[str, Any]]:
+    """Build or reuse the session RAG index safely across concurrent warmup and query calls."""
+    with state.rag_lock:
+        if state.rag_pipeline is None:
+            rag = ReviewRAGPipeline(embedder=get_embedder())
+            cmp_df = state.complaint_results.get("complaint_summary_df") if state.complaint_results else None
+            top_complaints = (
+                [f"{r['complaint']} ({int(r['count'])} reviews)" for _, r in cmp_df.head(4).iterrows()]
+                if cmp_df is not None and not cmp_df.empty
+                else []
+            )
+            top_strengths = [
+                f"{a['aspect']} ({a['positive_pct']}% positive)"
+                for a in (state.aspect_results.get("top_appreciated", []) if state.aspect_results else [])[:4]
+            ]
+            analytics_ctx = {
+                **(state.sentiment_summary or {}),
+                "top_complaints": top_complaints,
+                "top_strengths": top_strengths,
+            }
+            state.rag_stats = rag.index_dataframe(
+                state.analyzed_df,
+                max_reviews=800,
+                analytics_context=analytics_ctx,
+            )
+            state.rag_pipeline = rag
+        return state.rag_pipeline, state.rag_stats
 
 
 def get_transformer_analyzer() -> TransformerSentimentAnalyzer:
@@ -160,7 +184,7 @@ def _require_analyzed_state(session_id: str = "default") -> AnalyticsWorkspaceSt
 # ---------------------------------------------------------------------------
 class ReviewRequest(BaseModel):
     text: str
-    include_transformer: bool = False
+    include_transformer: bool = True
 
 
 class SingleABSARequest(BaseModel):
@@ -187,27 +211,6 @@ class RAGAskRequest(LLMOptionsRequest):
     top_k: int = 6
 
 
-class ModelEvalRequest(BaseModel):
-    session_id: str = "default"
-    include_transformer: bool = True
-
-
-class PromptExperimentRequest(LLMOptionsRequest):
-    prompt_keys: list[str] | None = None
-    notes: str = ""
-
-
-class ManualEvalRequest(BaseModel):
-    session_id: str = "default"
-    task_type: str = "AI Insights Summary"
-    prompt_version: str = "v3_evidence (Recommended)"
-    model_used: str = "local-extractive-nlp-fallback"
-    relevance: int = 4
-    factual_consistency: int = 4
-    evidence_coverage: int = 4
-    notes: str = ""
-
-
 # ---------------------------------------------------------------------------
 # Web UI & Health Routes
 # ---------------------------------------------------------------------------
@@ -216,7 +219,14 @@ async def get_web_interface():
     index_path = TEMPLATES_DIR / "index.html"
     if not index_path.exists():
         raise HTTPException(status_code=500, detail="Frontend template index.html not found.")
-    return HTMLResponse(content=index_path.read_text(encoding="utf-8"))
+    html = index_path.read_text(encoding="utf-8")
+    css_path = STATIC_DIR / "styles.css"
+    js_path = STATIC_DIR / "app.js"
+    if css_path.exists():
+        html = html.replace("/static/styles.css?v=20261216", f"/static/styles.css?v={int(css_path.stat().st_mtime)}")
+    if js_path.exists():
+        html = html.replace("/static/app.js?v=20261216", f"/static/app.js?v={int(js_path.stat().st_mtime)}")
+    return HTMLResponse(content=html, headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/health")
@@ -253,11 +263,25 @@ async def predict_single_review(request: ReviewRequest):
         )
         base = dict(multi["ml_tfidf_logreg"])
         base["lexicon_baseline"] = multi["lexicon_baseline"]
+        base["hybrid"] = multi["hybrid"]
         base["transformer"] = multi["transformer"]
         return base
 
     result = predictor.predict_single(request.text)
-    result["lexicon_baseline"] = lexicon_analyzer.score_text(request.text)
+    lex_res = lexicon_analyzer.score_text(request.text)
+    result["lexicon_baseline"] = lex_res
+    if result.get("is_valid_domain"):
+        probs = result.get("probabilities", {})
+        h_lbl, h_conf = classify_hybrid_sentiment(
+            text=request.text,
+            prob_pos=probs.get("Positive", 0.0),
+            prob_neg=probs.get("Negative", 0.0),
+            prob_neu=probs.get("Neutral", 0.0),
+            lex_compound=lex_res.get("compound_score", 0.0),
+        )
+        result["hybrid"] = {"sentiment": h_lbl, "confidence": h_conf}
+    else:
+        result["hybrid"] = None
     return result
 
 
@@ -330,7 +354,7 @@ async def download_file(filename: str):
 
 
 # ---------------------------------------------------------------------------
-# Upgraded Analytics Dashboard REST Endpoints
+# Analytics Dashboard REST Endpoints
 # ---------------------------------------------------------------------------
 @app.get("/api/datasets/samples")
 async def list_sample_datasets():
@@ -342,9 +366,11 @@ async def list_sample_datasets():
     return {
         "samples": samples,
         "prompt_templates": [
-            {"key": k, **v} for k, v in SUMMARY_PROMPT_REGISTRY.items()
+            {
+                "key": "v3_evidence (Recommended)",
+                **SUMMARY_PROMPT_REGISTRY["v3_evidence (Recommended)"],
+            }
         ],
-        "rubric": EVALUATION_RUBRIC,
     }
 
 
@@ -390,6 +416,7 @@ async def analyze_full_dataset(
     column_mapping_json: str | None = Form(default=None),
     drop_duplicates: bool = Form(default=True),
     include_transformer: bool = Form(default=False),
+    rag_warmup: bool = Form(default=False),
 ):
     if predictor is None:
         raise HTTPException(status_code=500, detail="Sentiment model is not loaded.")
@@ -438,6 +465,9 @@ async def analyze_full_dataset(
         )
         workspace_store.set(session_id, state)
 
+        if rag_warmup:
+            Thread(target=_ensure_rag_indexed, args=(state,), daemon=True).start()
+
         # Save downloadable analyzed CSV
         os.makedirs("outputs", exist_ok=True)
         download_name = sanitize_filename(f"analyzed_{session_id}.csv")
@@ -466,6 +496,7 @@ async def analyze_full_dataset(
             for c in [
                 "review_id", "product_name", "category", "rating", "review_date",
                 "predicted_sentiment", "predicted_class_probability",
+                "ml_sentiment", "ml_class_probability",
                 "vader_sentiment", "vader_compound_score", "transformer_sentiment",
                 "ground_truth_sentiment", "review_text",
             ]
@@ -506,7 +537,7 @@ async def analyze_full_dataset(
                 "topics": complaint_results.get("topics", []),
                 "trends": complaint_trends,
             },
-            "reviews_preview": sanitize_records(analyzed_df[preview_cols], max_rows=200),
+            "reviews_preview": sanitize_records(analyzed_df[preview_cols], max_rows=5000),
         }
     except HTTPException:
         raise
@@ -530,18 +561,6 @@ async def analyze_single_absa(request: SingleABSARequest):
     return {"mode": "Local Clause-Based ABSA", "aspects": items, "raw_response": None}
 
 
-@app.post("/api/complaints/llm")
-async def extract_complaints_via_llm(request: LLMOptionsRequest):
-    state = _require_analyzed_state(request.session_id)
-    df = state.analyzed_df
-    text_col = "full_text" if "full_text" in df.columns else "review_text"
-    neg_reviews = df[df["predicted_sentiment"] == "Negative"][text_col].tolist()
-    if not neg_reviews:
-        neg_reviews = df[text_col].tolist()
-    client = build_llm_client(request.llm_provider, request.llm_api_key, request.llm_model)
-    return extract_complaints_llm(neg_reviews, llm_client=client)
-
-
 @app.post("/api/insights/summarize")
 async def generate_insights_summary(request: SummarizeRequest):
     state = _require_analyzed_state(request.session_id)
@@ -551,7 +570,7 @@ async def generate_insights_summary(request: SummarizeRequest):
         sentiment_summary=state.sentiment_summary,
         aspect_results=state.aspect_results,
         complaint_results=state.complaint_results,
-        prompt_key=request.prompt_key,
+        prompt_key="v3_evidence (Recommended)",
         llm_client=client,
     )
     eval_res = evaluate_genai_heuristic(
@@ -577,97 +596,29 @@ async def run_llm_judge(request: LLMOptionsRequest):
     )
 
 
-@app.post("/api/insights/manual-eval")
-async def save_manual_evaluation(request: ManualEvalRequest):
+class SessionOnlyRequest(BaseModel):
+    session_id: str = "default"
+
+
+@app.post("/api/rag/warmup")
+def warmup_rag_index(request: SessionOnlyRequest):
     state = _require_analyzed_state(request.session_id)
-    history = log_genai_evaluation({
-        "task_type": request.task_type,
-        "prompt_version": request.prompt_version,
-        "model_used": request.model_used,
-        "response_time_sec": state.last_summary_result.get("latency_sec", 0.0) if state.last_summary_result else 0.0,
-        "automated_scores": state.last_summary_eval,
-        "manual_scores": {
-            "relevance": request.relevance,
-            "factual_consistency": request.factual_consistency,
-            "evidence_coverage": request.evidence_coverage,
-        },
-        "notes": request.notes,
-    })
-    return {"status": "saved", "total_evaluations": len(history)}
+    _, stats = _ensure_rag_indexed(state)
+    return {"ready": True, "index_stats": stats}
 
 
 @app.post("/api/rag/ask")
-async def ask_rag_chatbot(request: RAGAskRequest):
+def ask_rag_chatbot(request: RAGAskRequest):
     state = _require_analyzed_state(request.session_id)
-    if state.rag_pipeline is None:
-        rag = ReviewRAGPipeline(embedder=get_embedder())
-        state.rag_stats = rag.index_dataframe(state.analyzed_df, max_reviews=1500)
-        state.rag_pipeline = rag
+    rag, stats = _ensure_rag_indexed(state)
 
     client = build_llm_client(request.llm_provider, request.llm_api_key, request.llm_model)
-    ans = state.rag_pipeline.answer_question(
+    ans = rag.answer_question(
         question=request.question,
         llm_client=client,
         top_k=max(1, min(request.top_k, 12)),
     )
-    return {"index_stats": state.rag_stats, **ans}
-
-
-@app.post("/api/evaluate/models")
-async def evaluate_models_endpoint(request: ModelEvalRequest):
-    state = _require_analyzed_state(request.session_id)
-    eval_out = evaluate_sentiment_models(
-        state.analyzed_df,
-        predictor=predictor,
-        include_transformer=request.include_transformer,
-    )
-    eval_report_path = Path(REPORTS_DIR) / "MULTI_DOMAIN_MODEL_EVALUATION.txt"
-    dom_report_path = Path(REPORTS_DIR) / "MULTI_DOMAIN_DOMAIN_EVALUATION.txt"
-    precomputed_reports = {
-        "model_evaluation": eval_report_path.read_text(encoding="utf-8") if eval_report_path.exists() else "",
-        "domain_evaluation": dom_report_path.read_text(encoding="utf-8") if dom_report_path.exists() else "",
-    }
-    if not eval_out.get("can_evaluate"):
-        return {**eval_out, "precomputed_reports": precomputed_reports}
-
-    # Omit raw y_pred lists to keep payload clean
-    models_payload = [
-        {k: v for k, v in m.items() if k != "y_pred"}
-        for m in eval_out["models"]
-    ]
-    return {
-        "can_evaluate": True,
-        "evaluated_rows": eval_out["evaluated_rows"],
-        "ground_truth_source": eval_out["ground_truth_source"],
-        "class_distribution": eval_out["class_distribution"],
-        "comparison": sanitize_records(eval_out["comparison_df"]),
-        "models": models_payload,
-        "precomputed_reports": precomputed_reports,
-    }
-
-
-@app.post("/api/experiments/prompts")
-async def run_prompt_experiments_endpoint(request: PromptExperimentRequest):
-    state = _require_analyzed_state(request.session_id)
-    client = build_llm_client(request.llm_provider, request.llm_api_key, request.llm_model)
-    runs = run_prompt_experiment(
-        df=state.analyzed_df,
-        sentiment_summary=state.sentiment_summary,
-        aspect_results=state.aspect_results,
-        complaint_results=state.complaint_results,
-        prompt_keys=request.prompt_keys,
-        notes=request.notes,
-        llm_client=client,
-    )
-    return {"runs": runs}
-
-
-@app.get("/api/experiments/history")
-async def get_experiments_history():
-    return {
-        "prompt_history": load_prompt_experiment_history(),
-        "genai_eval_history": load_genai_evaluation_history(),
-    }
+    return {"index_stats": stats, **ans}
 
 
 if __name__ == "__main__":

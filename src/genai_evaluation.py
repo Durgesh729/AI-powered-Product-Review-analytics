@@ -71,13 +71,14 @@ EVALUATION_RUBRIC: list[dict[str, str]] = [
 ]
 
 EXPECTED_SUMMARY_HEADINGS = [
-    "overall summary",
-    "positive feedback",
-    "negative feedback",
-    "frequently mentioned issues",
-    "product strengths",
-    "suggested improvements",
-    "overall customer satisfaction",
+    "executive summary",
+    "overall customer sentiment",
+    "customer appreciation and product strengths",
+    "customer dissatisfaction and product weaknesses",
+    "recurring customer complaints",
+    "aspect-based analysis",
+    "business recommendations",
+    "final conclusion",
 ]
 
 
@@ -146,11 +147,11 @@ def evaluate_genai_heuristic(
     # 3. Completeness
     if task_type == "summary":
         matched_headings = sum(1 for h in EXPECTED_SUMMARY_HEADINGS if h in resp_lower)
-        if matched_headings == 7:
+        if matched_headings >= 8:
             completeness_score = 5
-        elif matched_headings >= 5:
+        elif matched_headings >= 6:
             completeness_score = 4
-        elif matched_headings >= 3:
+        elif matched_headings >= 4:
             completeness_score = 3
         else:
             completeness_score = 2

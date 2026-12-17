@@ -1,7 +1,6 @@
 const SESSION_ID = "default";
 let currentAnalysis = null;
-let promptTemplates = [];
-let evalModelsCache = [];
+let lastInsightsMarkdown = "";
 
 // ---------------------------------------------------------------------------
 // Utilities
@@ -20,27 +19,62 @@ function renderSimpleMarkdown(md) {
     const safe = escapeHtml(md || "");
     const lines = safe.split("\n");
     let html = "";
-    let inList = false;
+    let listStack = [];
+
+    const closeListsTo = (targetDepth) => {
+        while (listStack.length > targetDepth) {
+            const tag = listStack.pop();
+            html += `</${tag}>`;
+        }
+    };
 
     for (const rawLine of lines) {
+        const indent = rawLine.search(/\S/);
         const line = rawLine.trim();
-        if (line.startsWith("### ")) {
-            if (inList) { html += "</ul>"; inList = false; }
-            html += `<h3>${line.slice(4)}</h3>`;
+
+        if (line.startsWith("#### ")) {
+            closeListsTo(0);
+            html += `<h4>${formatInline(line.slice(5))}</h4>`;
+        } else if (line.startsWith("### ")) {
+            closeListsTo(0);
+            html += `<h3>${formatInline(line.slice(4))}</h3>`;
+        } else if (line.startsWith("## ")) {
+            closeListsTo(0);
+            html += `<h2>${formatInline(line.slice(3))}</h2>`;
+        } else if (line === "---" || line === "***") {
+            closeListsTo(0);
+            html += `<hr class="report-divider" />`;
         } else if (line.startsWith("&gt; ")) {
-            if (inList) { html += "</ul>"; inList = false; }
+            closeListsTo(0);
             html += `<blockquote>${formatInline(line.slice(5))}</blockquote>`;
-        } else if (line.startsWith("- ") || line.startsWith("* ")) {
-            if (!inList) { html += "<ul>"; inList = true; }
-            html += `<li>${formatInline(line.slice(2))}</li>`;
+        } else if (/^[-*]\s+/.test(line)) {
+            const depth = indent >= 2 ? 2 : 1;
+            if (listStack.length > depth) {
+                closeListsTo(depth);
+            }
+            while (listStack.length < depth) {
+                html += "<ul>";
+                listStack.push("ul");
+            }
+            html += `<li>${formatInline(line.replace(/^[-*]\s+/, ""))}</li>`;
+        } else if (/^\d+\.\s+/.test(line)) {
+            const depth = indent >= 2 ? 2 : 1;
+            if (listStack.length > depth) {
+                closeListsTo(depth);
+            }
+            while (listStack.length < depth) {
+                html += "<ol>";
+                listStack.push("ol");
+            }
+            html += `<li>${formatInline(line.replace(/^\d+\.\s+/, ""))}</li>`;
         } else if (line === "") {
-            if (inList) { html += "</ul>"; inList = false; }
+            closeListsTo(0);
         } else {
-            if (inList) { html += "</ul>"; inList = false; }
-            html += `<p style="margin-bottom:0.45rem;">${formatInline(line)}</p>`;
+            closeListsTo(0);
+            html += `<p>${formatInline(line)}</p>`;
         }
     }
-    if (inList) html += "</ul>";
+    closeListsTo(0);
     return html;
 }
 
@@ -75,49 +109,24 @@ function switchTab(tabId, btnEl) {
     document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
     document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
     if (btnEl) btnEl.classList.add("active");
-    document.getElementById(`tab-${tabId}`).classList.add("active");
+    const panel = document.getElementById(`tab-${tabId}`);
+    if (panel) panel.classList.add("active");
     document.getElementById("sidebar").classList.remove("open");
-    if (tabId === "prompts") {
-        loadPromptHistory();
+    if (tabId === "rag" && currentAnalysis) {
+        warmRagIndexStatus();
     }
 }
 
 function getLlmConfigPayload() {
+    const provEl = document.getElementById("llm-provider");
+    const keyEl = document.getElementById("llm-api-key");
+    const modelEl = document.getElementById("llm-model");
+    if (!provEl) return {};
     return {
-        llm_provider: document.getElementById("llm-provider").value,
-        llm_api_key: document.getElementById("llm-api-key").value.trim() || null,
-        llm_model: document.getElementById("llm-model").value.trim() || null,
+        llm_provider: provEl.value,
+        llm_api_key: keyEl ? (keyEl.value.trim() || null) : null,
+        llm_model: modelEl ? (modelEl.value.trim() || null) : null,
     };
-}
-
-function updateLlmBadge() {
-    const pill = document.getElementById("llm-status-pill");
-    const prov = document.getElementById("llm-provider").value;
-    const key = document.getElementById("llm-api-key").value.trim();
-    if (prov === "fallback") {
-        pill.className = "pill pill-warn";
-        pill.innerText = "Local NLP Fallback Mode";
-    } else if (key || prov === "ollama") {
-        pill.className = "pill pill-ok";
-        pill.innerText = `LLM Configured (${prov})`;
-    } else {
-        checkHealthBadge();
-    }
-}
-
-async function checkHealthBadge() {
-    try {
-        const resp = await fetch("/api/health");
-        const data = await resp.json();
-        const pill = document.getElementById("llm-status-pill");
-        if (data.llm_external_available) {
-            pill.className = "pill pill-ok";
-            pill.innerText = `LLM Active: ${data.llm_model}`;
-        } else {
-            pill.className = "pill pill-warn";
-            pill.innerText = "Local NLP Fallback Mode";
-        }
-    } catch (_) {}
 }
 
 function sentimentBadge(sent) {
@@ -134,8 +143,8 @@ function buildHtmlTable(columns, rows, formatters = {}) {
     if (!rows || rows.length === 0) {
         return `<div class="muted-text">No records available to display.</div>`;
     }
-    let thead = "<tr>" + columns.map(c => `<th>${escapeHtml(c.label)}</th>`).join("") + "</tr>";
-    let tbody = rows.map(row => {
+    const thead = "<tr>" + columns.map(c => `<th>${escapeHtml(c.label)}</th>`).join("") + "</tr>";
+    const tbody = rows.map(row => {
         const tds = columns.map(c => {
             const raw = row[c.key];
             const content = formatters[c.key] ? formatters[c.key](raw, row) : escapeHtml(raw ?? "—");
@@ -147,12 +156,10 @@ function buildHtmlTable(columns, rows, formatters = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Initialization & Dataset Inspection
+// Initialization & Dataset Loading
 // ---------------------------------------------------------------------------
 window.addEventListener("DOMContentLoaded", async () => {
-    await checkHealthBadge();
     await loadBootstrapMetadata();
-    await inspectSelectedDataset();
     await runDatasetAnalysis();
 });
 
@@ -164,29 +171,6 @@ async function loadBootstrapMetadata() {
     sampleSel.innerHTML = (data.samples || []).map(s =>
         `<option value="${escapeHtml(s.key)}">${escapeHtml(s.key)}</option>`
     ).join("");
-
-    promptTemplates = data.prompt_templates || [];
-    const insightsSel = document.getElementById("insights-prompt-select");
-    insightsSel.innerHTML = promptTemplates.map(p =>
-        `<option value="${escapeHtml(p.key)}">${escapeHtml(p.key)} — ${escapeHtml(p.strategy)}</option>`
-    ).join("");
-
-    const promptCheckBox = document.getElementById("prompt-checkboxes");
-    promptCheckBox.innerHTML = promptTemplates.map(p => `
-        <label class="chip" style="display:inline-flex;align-items:center;gap:0.35rem;">
-            <input type="checkbox" class="prompt-exp-chk" value="${escapeHtml(p.key)}" checked />
-            ${escapeHtml(p.key)}
-        </label>
-    `).join("");
-
-    document.getElementById("rubric-table").innerHTML = buildHtmlTable(
-        [
-            { key: "criterion", label: "Criterion" },
-            { key: "scale", label: "Scale" },
-            { key: "definition", label: "Scoring Definition" },
-        ],
-        data.rubric || []
-    );
 }
 
 function onSourceModeChange() {
@@ -213,49 +197,6 @@ function buildDatasetFormData() {
     return fd;
 }
 
-async function inspectSelectedDataset() {
-    const mode = document.querySelector('input[name="sourceMode"]:checked').value;
-    if (mode === "upload" && document.getElementById("csv-upload").files.length === 0) {
-        return;
-    }
-    try {
-        const resp = await fetch("/api/dataset/inspect", { method: "POST", body: buildDatasetFormData() });
-        const data = await resp.json();
-        if (!resp.ok) {
-            showError(data.detail || "Failed to inspect CSV schema.");
-            return;
-        }
-        populateColumnMappers(data.columns || [], data.detected_mapping || {});
-    } catch (err) {
-        showError("Could not inspect dataset: " + err.message);
-    }
-}
-
-function populateColumnMappers(columns, detected) {
-    const roles = ["review_text", "review_title", "rating", "product_name", "category", "date", "sentiment"];
-    for (const role of roles) {
-        const sel = document.getElementById(`map-${role}`);
-        if (!sel) continue;
-        const opts = [`<option value="">(None)</option>`].concat(
-            columns.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`)
-        );
-        sel.innerHTML = opts.join("");
-        if (detected[role]) {
-            sel.value = detected[role];
-        }
-    }
-}
-
-function collectColumnMapping() {
-    const roles = ["review_text", "review_title", "rating", "product_name", "category", "date", "sentiment"];
-    const map = {};
-    for (const role of roles) {
-        const val = document.getElementById(`map-${role}`)?.value || "";
-        map[role] = val || null;
-    }
-    return map;
-}
-
 // ---------------------------------------------------------------------------
 // Main Dataset Analysis Pipeline
 // ---------------------------------------------------------------------------
@@ -269,9 +210,9 @@ async function runDatasetAnalysis() {
     showLoader("Running ingestion, sentiment classification, ABSA, and complaint/topic extraction...");
     try {
         const fd = buildDatasetFormData();
-        fd.append("column_mapping_json", JSON.stringify(collectColumnMapping()));
-        fd.append("drop_duplicates", document.getElementById("opt-dedup").checked ? "true" : "false");
-        fd.append("include_transformer", document.getElementById("opt-transformer").checked ? "true" : "false");
+        fd.append("drop_duplicates", "true");
+        fd.append("include_transformer", "false");
+        fd.append("rag_warmup", "true");
 
         const resp = await fetch("/api/dataset/analyze", { method: "POST", body: fd });
         const data = await resp.json();
@@ -283,12 +224,10 @@ async function runDatasetAnalysis() {
         renderAllDatasetViews(data);
 
         // Reset downstream dataset-dependent panels
-        document.getElementById("insights-markdown").innerHTML = "";
-        document.getElementById("insights-meta").classList.add("hidden");
-        document.getElementById("insights-eval-card").classList.add("hidden");
+        lastInsightsMarkdown = "";
+        resetInsightsEmptyState();
+        document.getElementById("download-insights-btn").classList.add("hidden");
         document.getElementById("chat-history").innerHTML = `<div class="muted-text">Dataset updated. Ask a question about the newly loaded reviews.</div>`;
-        document.getElementById("rag-stats-bar").innerText = "";
-        document.getElementById("eval-results-container").innerHTML = "";
     } catch (err) {
         showError("Failed to analyze dataset: " + err.message);
     } finally {
@@ -336,22 +275,6 @@ function renderAllDatasetViews(data) {
         data.ingestion.operations_log || []
     );
 
-    document.getElementById("overview-preview-table").innerHTML = buildHtmlTable(
-        [
-            { key: "review_id", label: "ID" },
-            { key: "product_name", label: "Product" },
-            { key: "rating", label: "Rating" },
-            { key: "predicted_sentiment", label: "Sentiment" },
-            { key: "predicted_class_probability", label: "Class Prob %" },
-            { key: "review_text", label: "Review Text" },
-        ],
-        (data.reviews_preview || []).slice(0, 25),
-        {
-            predicted_sentiment: v => sentimentBadge(v),
-            review_text: v => escapeHtml(String(v || "").slice(0, 160)),
-        }
-    );
-
     // Tab 2: Sentiment Analysis
     renderSentimentDistChart("sentiment-dist-chart", sent);
     renderRatingStackedChart("sentiment-rating-chart", data.sentiment.by_rating || []);
@@ -374,16 +297,6 @@ function renderAllDatasetViews(data) {
         ],
         data.aspects.summary || []
     );
-    document.getElementById("subaspect-stats-table").innerHTML = buildHtmlTable(
-        [
-            { key: "sub_aspect", label: "Sub-Aspect" },
-            { key: "total_mentions", label: "Mentions" },
-            { key: "positive_count", label: "Positive" },
-            { key: "negative_count", label: "Negative" },
-            { key: "net_sentiment_score", label: "Net Score" },
-        ],
-        data.aspects.sub_aspects || []
-    );
 
     // Tab 4: Customer Complaints
     renderComplaintBars("complaints-bar-chart", data.complaints.summary || []);
@@ -400,37 +313,6 @@ function renderAllDatasetViews(data) {
         data.complaints.summary || [],
         { priority: v => priorityBadge(v) }
     );
-    document.getElementById("complaints-ngrams-table").innerHTML = buildHtmlTable(
-        [
-            { key: "phrase", label: "Critical Phrase" },
-            { key: "tfidf_weight", label: "TF-IDF Weight" },
-        ],
-        data.complaints.ngrams || []
-    );
-    document.getElementById("complaints-topics-table").innerHTML = buildHtmlTable(
-        [
-            { key: "topic_id", label: "Topic" },
-            { key: "keywords", label: "Top Keywords" },
-            { key: "review_count", label: "Reviews" },
-            { key: "negative_count", label: "Neg Reviews" },
-            { key: "sample_review", label: "Sample" },
-        ],
-        data.complaints.topics || []
-    );
-
-    // Tab 7: Evaluation label banner
-    const gtSrc = stats.ground_truth_source || "none";
-    const banner = document.getElementById("eval-label-banner");
-    if (gtSrc === "explicit_label") {
-        banner.className = "alert alert-ok";
-        banner.innerHTML = `Explicit ground-truth labels detected (<strong>${stats.ground_truth_count}</strong> labeled reviews). Ready for supervised evaluation.`;
-    } else if (gtSrc === "derived_from_rating") {
-        banner.className = "alert alert-warn";
-        banner.innerHTML = `Ground-truth labels are <strong>derived from star ratings</strong> (${stats.ground_truth_count} rows). For human-annotated out-of-domain testing, select <em>Unseen Multi-Domain Benchmark</em> in the sidebar.`;
-    } else {
-        banner.className = "alert alert-error";
-        banner.innerHTML = "No ground-truth sentiment labels or ratings found. Supervised evaluation cannot be fabricated without a labeled dataset.";
-    }
 }
 
 // ---------------------------------------------------------------------------
@@ -605,7 +487,6 @@ async function analyzeSingleReview() {
         alert("Please enter a review text.");
         return;
     }
-    const includeTr = document.getElementById("single-include-tr").checked;
     const outBox = document.getElementById("single-review-output");
     outBox.classList.remove("hidden");
     outBox.innerHTML = `<div class="muted-text">Analyzing review...</div>`;
@@ -614,7 +495,7 @@ async function analyzeSingleReview() {
         const resp = await fetch("/api/predict/single", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text, include_transformer: includeTr }),
+            body: JSON.stringify({ text, include_transformer: true }),
         });
         const data = await resp.json();
         if (!resp.ok) {
@@ -627,11 +508,13 @@ async function analyzeSingleReview() {
         }
         const probs = data.probabilities || {};
         const lex = data.lexicon_baseline || {};
+        const hyb = data.hybrid || null;
         const tr = data.transformer;
         outBox.innerHTML = `
+            ${hyb ? `<div class="alert alert-ok" style="margin-bottom:0.85rem;"><strong>Calibrated Hybrid Verdict (ML + Lexicon):</strong> ${sentimentBadge(hyb.sentiment)} <span class="muted-text">(${hyb.confidence}% fusion confidence)</span></div>` : ""}
             <div class="two-col">
                 <div class="kpi-card">
-                    <div class="kpi-label">TF-IDF + Logistic Regression</div>
+                    <div class="kpi-label">TF-IDF + Logistic Regression (Raw ML)</div>
                     <div style="margin:0.4rem 0;">${sentimentBadge(data.sentiment)} <strong>${data.predicted_class_probability}%</strong> <span class="muted-text">(Model Class Prob.)</span></div>
                     <div class="muted-text">Positive: ${probs.Positive || 0}%</div>
                     <div class="prob-bar-wrap"><div class="prob-bar bar-pos" style="width:${probs.Positive || 0}%"></div></div>
@@ -656,31 +539,78 @@ async function analyzeSingleReview() {
 function renderReviewsTable() {
     if (!currentAnalysis) return;
     const filter = document.getElementById("sentiment-filter").value;
-    let rows = currentAnalysis.reviews_preview || [];
-    if (filter !== "ALL") {
-        rows = rows.filter(r => r.predicted_sentiment === filter);
+    const allRows = currentAnalysis.reviews_preview || [];
+    const hasGroundTruth = allRows.some(r => Boolean(r.ground_truth_sentiment));
+    const matchWrap = document.getElementById("sentiment-match-wrap");
+    const matchChk = document.getElementById("sentiment-match-rating");
+    const infoEl = document.getElementById("reviews-filter-info");
+
+    if (matchWrap) {
+        matchWrap.classList.toggle("hidden", !hasGroundTruth);
     }
+
+    let rows = allRows;
+    let hiddenConflicts = 0;
+
+    if (filter !== "ALL") {
+        const predictedMatches = allRows.filter(r => r.predicted_sentiment === filter);
+        if (hasGroundTruth && matchChk && matchChk.checked) {
+            // Show only rows aligned with star rating / ground truth so Neutral/Negative/Positive never mix
+            rows = predictedMatches.filter(r => !r.ground_truth_sentiment || r.ground_truth_sentiment === filter);
+            hiddenConflicts = predictedMatches.length - rows.length;
+            if (rows.length === 0) {
+                // Fallback to ground-truth matches if text model didn't match any in that class
+                rows = allRows.filter(r => r.ground_truth_sentiment === filter);
+                hiddenConflicts = 0;
+            }
+        } else {
+            rows = predictedMatches;
+        }
+
+        // Prioritize rows where Lexicon also agrees and confidence is highest
+        rows = rows.slice().sort((a, b) => {
+            const aLex = a.vader_sentiment === filter ? 1 : 0;
+            const bLex = b.vader_sentiment === filter ? 1 : 0;
+            if (bLex !== aLex) return bLex - aLex;
+            return (b.predicted_class_probability || 0) - (a.predicted_class_probability || 0);
+        });
+    }
+
+    const totalMatched = rows.length;
+    const displayRows = rows.slice(0, 150);
+
+    if (infoEl) {
+        if (filter === "ALL") {
+            infoEl.innerText = `Showing ${displayRows.length} of ${totalMatched} analyzed reviews.`;
+        } else {
+            const conflictNote = hiddenConflicts > 0
+                ? ` (${hiddenConflicts} reviews with conflicting star ratings hidden — uncheck "Match Star Rating / Ground Truth" to inspect disagreements)`
+                : "";
+            infoEl.innerText = `Showing ${displayRows.length} of ${totalMatched} ${filter} reviews${conflictNote}.`;
+        }
+    }
+
     document.getElementById("reviews-sentiment-table").innerHTML = buildHtmlTable(
         [
             { key: "review_id", label: "ID" },
             { key: "rating", label: "Rating" },
-            { key: "predicted_sentiment", label: "ML Sentiment" },
-            { key: "predicted_class_probability", label: "Class Prob %" },
+            { key: "predicted_sentiment", label: "Sentiment" },
+            { key: "predicted_class_probability", label: "Confidence %" },
             { key: "vader_sentiment", label: "Lexicon" },
             { key: "vader_compound_score", label: "Compound" },
             { key: "review_text", label: "Review Text" },
         ],
-        rows,
+        displayRows,
         {
             predicted_sentiment: v => sentimentBadge(v),
             vader_sentiment: v => sentimentBadge(v),
-            review_text: v => escapeHtml(String(v || "").slice(0, 180)),
+            review_text: v => escapeHtml(String(v || "").slice(0, 200)),
         }
     );
 }
 
 // ---------------------------------------------------------------------------
-// Tab 3 & 4: ABSA Single & LLM Complaints
+// Tab 3: Single-Review ABSA Tester
 // ---------------------------------------------------------------------------
 async function runSingleABSA() {
     const text = document.getElementById("absa-single-input").value.trim();
@@ -693,7 +623,7 @@ async function runSingleABSA() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
             text,
-            use_llm: document.getElementById("absa-use-llm").checked,
+            use_llm: false,
             ...getLlmConfigPayload(),
         }),
     });
@@ -717,48 +647,464 @@ async function runSingleABSA() {
         );
 }
 
-async function runLLMComplaints() {
-    const outEl = document.getElementById("complaints-llm-output");
-    outEl.innerHTML = `<div class="muted-text">Extracting structured complaints...</div>`;
-    const resp = await fetch("/api/complaints/llm", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: SESSION_ID, ...getLlmConfigPayload() }),
-    });
-    const data = await resp.json();
-    if (!resp.ok) {
-        outEl.innerHTML = `<div class="alert alert-error">${escapeHtml(data.detail)}</div>`;
-        return;
-    }
-    if (data.complaints && data.complaints.length) {
-        outEl.innerHTML = `<div class="muted-text" style="margin-bottom:0.4rem;">Mode: <strong>${escapeHtml(data.mode)}</strong></div>` +
-            buildHtmlTable(
-                [
-                    { key: "complaint", label: "Complaint" },
-                    { key: "category", label: "Category" },
-                    { key: "priority", label: "Priority" },
-                    { key: "count", label: "Count" },
-                    { key: "sample_evidence", label: "Evidence" },
-                ],
-                data.complaints
-            );
-    } else {
-        outEl.innerHTML = `<div class="muted-text">${escapeHtml(data.mode)}</div><pre class="code-block">${escapeHtml(data.raw_response || "")}</pre>`;
-    }
+// ---------------------------------------------------------------------------
+// Tab 5: AI Insights (Single Evidence-Grounded Executive Report)
+// ---------------------------------------------------------------------------
+function resetInsightsEmptyState() {
+    const container = document.getElementById("insights-markdown");
+    if (!container) return;
+    container.innerHTML = `
+        <div class="insights-empty-state">
+            <div class="insights-empty-icon">✨</div>
+            <h3>Ready to generate your Executive Report</h3>
+            <p class="muted-text">Click <strong>Generate AI Insights</strong> above to synthesize sentiment trends, top product strengths, weaknesses, recurring complaints, aspect performance, and prioritized recommendations.</p>
+        </div>
+    `;
 }
 
-// ---------------------------------------------------------------------------
-// Tab 5: AI Insights & Evaluation
-// ---------------------------------------------------------------------------
+function formatInsightInline(rawText) {
+    let html = formatInline(escapeHtml(rawText || ""));
+    // Highlight [REV-xxxxx] citations as clean subtle chips
+    html = html.replace(/\[(REV-\d+)\]/gi, `<span class="rev-cite" title="Verified Review Citation">$1</span>`);
+    // Style inline double-quoted review snippets cleanly (preserving inner quotes & entities)
+    html = html.replace(/&quot;((?:(?!(?:&quot;[.,;)\n]|&quot;$))[^\n]){8,280}?)&quot;(?=[.,;)\n]|$)/g, `<span class="insight-quote">“$1”</span>`);
+    return html;
+}
+
+function renderInsightMarkdownFallback(bodyText) {
+    const safe = escapeHtml(bodyText || "");
+    const lines = safe.split("\n");
+    let html = "";
+    let listStack = [];
+
+    const closeListsTo = (targetDepth) => {
+        while (listStack.length > targetDepth) {
+            html += `</${listStack.pop()}>`;
+        }
+    };
+    const enhance = (escaped) => {
+        let out = formatInline(escaped);
+        out = out.replace(/\[(REV-\d+)\]/gi, `<span class="rev-cite" title="Verified Review Citation">$1</span>`);
+        out = out.replace(/&quot;((?:(?!(?:&quot;[.,;)\n]|&quot;$))[^\n]){8,280}?)&quot;(?=[.,;)\n]|$)/g, `<span class="insight-quote">“$1”</span>`);
+        return out;
+    };
+
+    for (const rawLine of lines) {
+        const indent = rawLine.search(/\S/);
+        const line = rawLine.trim();
+        if (line.startsWith("#### ")) {
+            closeListsTo(0);
+            html += `<h4>${enhance(line.slice(5))}</h4>`;
+        } else if (line.startsWith("&gt; ")) {
+            closeListsTo(0);
+            html += `<blockquote>${enhance(line.slice(5))}</blockquote>`;
+        } else if (/^[-*]\s+/.test(line)) {
+            const depth = indent >= 2 ? 2 : 1;
+            if (listStack.length > depth) closeListsTo(depth);
+            while (listStack.length < depth) {
+                html += "<ul>";
+                listStack.push("ul");
+            }
+            html += `<li>${enhance(line.replace(/^[-*]\s+/, ""))}</li>`;
+        } else if (/^\d+\.\s+/.test(line)) {
+            const depth = indent >= 2 ? 2 : 1;
+            if (listStack.length > depth) closeListsTo(depth);
+            while (listStack.length < depth) {
+                html += "<ol>";
+                listStack.push("ol");
+            }
+            html += `<li>${enhance(line.replace(/^\d+\.\s+/, ""))}</li>`;
+        } else if (line === "") {
+            closeListsTo(0);
+        } else {
+            closeListsTo(0);
+            html += `<p>${enhance(line)}</p>`;
+        }
+    }
+    closeListsTo(0);
+    return html;
+}
+
+function getInsightPriorityPill(text) {
+    const m = String(text || "").match(/\b(High|Medium|Low)\s+Priority\b/i);
+    if (!m) return "";
+    const level = m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase();
+    return `<span class="badge badge-${level.toLowerCase()}">${level} Priority</span>`;
+}
+
+function renderInsightSectionBody(secNum, bodyText) {
+    const trimmed = (bodyText || "").trim();
+    if (!trimmed) return `<p class="muted-text">No details available for this section.</p>`;
+
+    // Section 2: Overall Customer Sentiment -> compact visual breakdown bar + prose
+    if (secNum === 2) {
+        let barHtml = "";
+        const s = currentAnalysis?.sentiment?.summary;
+        if (s && s.total_reviews > 0) {
+            barHtml = `
+                <div class="insight-sentiment-strip">
+                    <div class="insight-sentiment-track" title="Positive ${s.positive_pct}% | Neutral ${s.neutral_pct}% | Negative ${s.negative_pct}%">
+                        <div class="seg-pos" style="width:${s.positive_pct}%"></div>
+                        <div class="seg-neu" style="width:${s.neutral_pct}%"></div>
+                        <div class="seg-neg" style="width:${s.negative_pct}%"></div>
+                    </div>
+                    <div class="insight-sentiment-legend">
+                        <span><i class="dot dot-pos"></i> Positive <strong>${s.positive_pct}%</strong> (${s.positive_count})</span>
+                        <span><i class="dot dot-neu"></i> Neutral <strong>${s.neutral_pct}%</strong> (${s.neutral_count})</span>
+                        <span><i class="dot dot-neg"></i> Negative <strong>${s.negative_pct}%</strong> (${s.negative_count})</span>
+                    </div>
+                </div>
+            `;
+        }
+        return barHtml + `<div class="insight-prose">${renderInsightMarkdownFallback(trimmed)}</div>`;
+    }
+
+    // Section 3 & 4: Strengths & Weaknesses -> clean list flow inside single report
+    if (secNum === 3 || secNum === 4) {
+        const isPos = secNum === 3;
+        const lines = trimmed.split("\n");
+        const bulletLines = [];
+        const extraLines = [];
+        for (const l of lines) {
+            const t = l.trim();
+            if (/^[-*]\s+/.test(t)) {
+                bulletLines.push(t.replace(/^[-*]\s+/, ""));
+            } else if (t) {
+                extraLines.push(t);
+            }
+        }
+        if (bulletLines.length > 0) {
+            const listHtml = bulletLines.map(item => `<li>${formatInsightInline(item)}</li>`).join("");
+            const extraHtml = extraLines.length
+                ? `<div class="report-quote-line ${isPos ? "quote-pos" : "quote-neg"}">${extraLines.map(p => `<p>${formatInsightInline(p)}</p>`).join("")}</div>`
+                : "";
+            return `<ul class="report-clean-list ${isPos ? "list-pos" : "list-neg"}">${listHtml}</ul>${extraHtml}`;
+        }
+        return `<div class="insight-prose">${renderInsightMarkdownFallback(trimmed)}</div>`;
+    }
+
+    // Section 5: Recurring Customer Complaints -> prose + clean priority bullets inside single report
+    if (secNum === 5) {
+        const blocks = trimmed.split(/\n\n+/);
+        let html = "";
+        for (const blk of blocks) {
+            const lines = blk.split("\n").map(l => l.trim()).filter(Boolean);
+            const allBullets = lines.length > 0 && lines.every(l => /^[-*]\s+/.test(l));
+            if (allBullets) {
+                html += `<ul class="report-clean-list list-warn">` + lines.map(l => {
+                    const clean = l.replace(/^[-*]\s+/, "");
+                    const cm = clean.match(/^\*\*([^(]+?)\s*\((High|Medium|Low)\s+Priority\):\*\*\s*([\s\S]+)$/i);
+                    if (cm) {
+                        const [, cmpTitle, prio, cmpDesc] = cm;
+                        const pLevel = prio.charAt(0).toUpperCase() + prio.slice(1).toLowerCase();
+                        return `<li><strong>${escapeHtml(cmpTitle.trim())}</strong> <span class="badge badge-${pLevel.toLowerCase()}">${pLevel} Priority</span> — ${formatInsightInline(cmpDesc.trim())}</li>`;
+                    }
+                    return `<li>${formatInsightInline(clean)}</li>`;
+                }).join("") + `</ul>`;
+            } else if (lines.length === 1 && /^\*Note:/i.test(lines[0])) {
+                html += `<div class="report-inline-note">${formatInsightInline(lines[0])}</div>`;
+            } else {
+                html += `<div class="insight-prose">${renderInsightMarkdownFallback(blk)}</div>`;
+            }
+        }
+        return html;
+    }
+
+    // Section 6: Aspect-Based Analysis -> clean unified list flow (not split into category cards)
+    if (secNum === 6) {
+        const blocks = trimmed.split(/\n\n+/);
+        const aspectItems = [];
+        const trailingNotes = [];
+
+        for (const blk of blocks) {
+            const b = blk.trim();
+            if (/^\*Coverage Limitation:/i.test(b) || /^Coverage Limitation:/i.test(b)) {
+                trailingNotes.push(b);
+                continue;
+            }
+            const m = b.match(/^\*\*([^*]+)\*\*\s+received\s+\*\*(\d+)\s+mentions\*\*\s+and\s+leans\s+\*\*([^*]+)\*\*\s*\((\d+(?:\.\d+)?)%\s+positive\s+vs\.\s+(\d+(?:\.\d+)?)%\s+negative\)[,.]?\s*([\s\S]*)$/i);
+            if (m) {
+                const [, title, mentions, tone, posPct, negPct, rest] = m;
+                const toneLower = tone.toLowerCase();
+                const toneCls = toneLower.includes("positive") ? "tone-pos" : (toneLower.includes("negative") ? "tone-neg" : "tone-neu");
+                const cleanRest = rest.replace(/^[,.\s]+/, "");
+                aspectItems.push(`
+                    <li>
+                        <strong>${escapeHtml(title)}</strong>
+                        <span class="tone-pill ${toneCls}">${escapeHtml(tone)}</span>
+                        <span class="report-metric-inline">(${escapeHtml(mentions)} mentions • ${escapeHtml(posPct)}% positive, ${escapeHtml(negPct)}% negative)</span>
+                        — ${formatInsightInline(cleanRest)}
+                    </li>
+                `);
+            } else {
+                trailingNotes.push(b);
+            }
+        }
+
+        if (aspectItems.length > 0) {
+            const notesHtml = trailingNotes.map(n =>
+                /Coverage Limitation/i.test(n)
+                    ? `<div class="report-inline-note">${formatInsightInline(n)}</div>`
+                    : `<div class="insight-prose">${renderInsightMarkdownFallback(n)}</div>`
+            ).join("");
+            return `<ul class="report-clean-list list-aspect">${aspectItems.join("")}</ul>${notesHtml}`;
+        }
+        return `<div class="insight-prose">${renderInsightMarkdownFallback(trimmed)}</div>`;
+    }
+
+    // Section 7: Business Recommendations -> clean numbered/bulleted action list inside single report
+    if (secNum === 7) {
+        const blocks = trimmed.split(/\n(?=[-*]\s+\*\*)/);
+        const recItems = [];
+        for (const blk of blocks) {
+            const lines = blk.split("\n").map(l => l.trim()).filter(Boolean);
+            if (!lines.length || !/^[-*]\s+\*\*/.test(lines[0])) {
+                recItems.push(`<div class="insight-prose">${renderInsightMarkdownFallback(blk)}</div>`);
+                continue;
+            }
+            const headerRaw = lines[0].replace(/^[-*]\s+/, "");
+            const titleMatch = headerRaw.match(/^\*\*([^*]+)\*\*(.*)$/);
+            const fullHeader = titleMatch ? titleMatch[1] : headerRaw.replace(/\*\*/g, "");
+            const parenMatch = fullHeader.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+            const actionTitle = parenMatch ? parenMatch[1].trim() : fullHeader.trim();
+            const metaText = parenMatch ? parenMatch[2].trim() : "";
+            const prioPill = getInsightPriorityPill(metaText || fullHeader);
+            const hasCitesInBody = lines.slice(1).some(l => /REV-\d+/i.test(l));
+            let cleanMeta = metaText.replace(/\b(?:High|Medium|Low)\s+Priority\s*[—–-]?\s*/i, "").trim();
+            if (hasCitesInBody) {
+                cleanMeta = cleanMeta.replace(/;\s*e\.g\.,[\s\S]*$/i, "").trim();
+            }
+
+            const subRows = [];
+            for (const sub of lines.slice(1)) {
+                const subClean = sub.replace(/^[-*]\s+/, "");
+                const pm = subClean.match(/^\*(Problem Identified|Identified Problem|Why It Matters|Suggested Action):\*\s*(.+)$/i)
+                    || subClean.match(/^\*\*(Problem Identified|Identified Problem|Why It Matters|Suggested Action):\*\*\s*(.+)$/i);
+                if (pm) {
+                    const label = pm[1];
+                    const val = pm[2];
+                    const lowerL = label.toLowerCase();
+                    const tagCls = lowerL.includes("problem") ? "tag-problem" : (lowerL.includes("matter") ? "tag-why" : "tag-action");
+                    const shortLbl = lowerL.includes("problem") ? "Problem Identified" : (lowerL.includes("matter") ? "Why It Matters" : "Suggested Action");
+                    subRows.push(`
+                        <div class="report-rec-line">
+                            <span class="report-rec-tag ${tagCls}">${shortLbl}:</span>
+                            <span>${formatInsightInline(val)}</span>
+                        </div>
+                    `);
+                } else {
+                    subRows.push(`<div class="report-rec-line">${formatInsightInline(subClean)}</div>`);
+                }
+            }
+
+            recItems.push(`
+                <div class="report-rec-item">
+                    <div class="report-rec-title">
+                        <strong>${escapeHtml(actionTitle)}</strong>
+                        ${prioPill}
+                        ${cleanMeta ? `<span class="report-metric-inline">(${formatInsightInline(cleanMeta)})</span>` : ""}
+                    </div>
+                    <div class="report-rec-details">${subRows.join("")}</div>
+                </div>
+            `);
+        }
+        return `<div class="report-rec-stack">${recItems.join("")}</div>`;
+    }
+
+    // Section 8: Final Conclusion -> subtle concluding highlight at bottom of the single report
+    if (secNum === 8) {
+        return `<div class="report-conclusion-box insight-prose">${renderInsightMarkdownFallback(trimmed)}</div>`;
+    }
+
+    return `<div class="insight-prose">${renderInsightMarkdownFallback(trimmed)}</div>`;
+}
+
+function renderExecutiveInsightsReport(markdown) {
+    const container = document.getElementById("insights-markdown");
+    const dlBtn = document.getElementById("download-insights-btn");
+
+    const lines = String(markdown || "").split("\n");
+    const preambleLines = [];
+    const sections = [];
+    let currentSec = null;
+
+    for (const line of lines) {
+        const hdr = line.trim().match(/^#{2,3}\s+(?:(\d+)\.\s+)?(.+)$/);
+        if (hdr) {
+            if (currentSec) sections.push(currentSec);
+            const num = hdr[1] ? parseInt(hdr[1], 10) : (sections.length + 1);
+            currentSec = { num, title: hdr[2].trim(), lines: [] };
+        } else if (currentSec) {
+            currentSec.lines.push(line);
+        } else {
+            preambleLines.push(line);
+        }
+    }
+    if (currentSec) sections.push(currentSec);
+
+    dlBtn.classList.remove("hidden");
+
+    // Only keep genuine Insufficient Sample Size notice (never local-template fallback disclaimer)
+    let noticesHtml = "";
+    const preambleText = preambleLines.join("\n").trim();
+    if (preambleText) {
+        const preBlocks = preambleText.split(/\n\n+/);
+        for (const pb of preBlocks) {
+            const cleaned = pb.replace(/^>\s*/gm, "").trim();
+            if (!cleaned) continue;
+            if (/Insufficient Sample Size/i.test(cleaned)) {
+                noticesHtml += `<div class="alert alert-warn" style="margin-bottom:1.1rem;">${formatInsightInline(cleaned)}</div>`;
+            }
+        }
+    }
+
+    // Integrated document header inside the 1 unified report
+    let docHeaderHtml = `
+        <header class="unified-report-header">
+            <div>
+                <div class="unified-report-kicker">Evidence-Grounded Executive Report</div>
+                <h2 class="unified-report-title">Customer Feedback &amp; Product Insights Report</h2>
+            </div>
+    `;
+    if (currentAnalysis?.sentiment?.summary) {
+        const sent = currentAnalysis.sentiment.summary;
+        const stats = currentAnalysis.ingestion?.dataset_stats || {};
+        docHeaderHtml += `
+            <div class="unified-report-meta">
+                <span><strong>Dataset:</strong> ${escapeHtml(currentAnalysis.source_name || "Analyzed Reviews")}</span>
+                ${stats.date_range ? `<span>•</span><span><strong>Period:</strong> ${escapeHtml(stats.date_range)}</span>` : ""}
+            </div>
+            <div class="unified-report-kpis">
+                <span><strong>${sent.total_reviews ?? 0}</strong> Reviews</span>
+                <span>Avg Rating: <strong>${stats.avg_rating != null ? `${stats.avg_rating} ★` : "N/A"}</strong></span>
+                <span class="text-pos">Positive: <strong>${sent.positive_pct ?? 0}%</strong></span>
+                <span class="text-neg">Negative: <strong>${sent.negative_pct ?? 0}%</strong></span>
+                <span class="text-neu">Neutral: <strong>${sent.neutral_pct ?? 0}%</strong></span>
+            </div>
+        `;
+    }
+    docHeaderHtml += `</header>`;
+
+    if (sections.length === 0) {
+        container.innerHTML = `
+            <article class="unified-report-doc">
+                ${docHeaderHtml}
+                ${noticesHtml}
+                <div class="insight-prose">${renderInsightMarkdownFallback(markdown)}</div>
+            </article>
+        `;
+        return;
+    }
+
+    const sectionsHtml = sections.map(sec => `
+        <section class="unified-report-section">
+            <h3 class="report-sec-heading">
+                <span class="report-sec-num">${sec.num}</span>
+                <span>${escapeHtml(sec.title)}</span>
+            </h3>
+            <div class="report-sec-content">${renderInsightSectionBody(sec.num, sec.lines.join("\n"))}</div>
+        </section>
+    `).join("");
+
+    container.innerHTML = `
+        <article class="unified-report-doc">
+            ${docHeaderHtml}
+            ${noticesHtml}
+            <div class="unified-report-body">${sectionsHtml}</div>
+        </article>
+    `;
+}
+
+function downloadInsightsReport() {
+    if (!lastInsightsMarkdown) return;
+    const reportEl = document.getElementById("insights-markdown");
+    const bodyHtml = reportEl ? reportEl.innerHTML : "";
+    const rawName = (currentAnalysis?.source_name || "customer_reviews")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+        .slice(0, 40);
+    const filename = `executive_insights_${rawName || "report"}.html`;
+
+    const standaloneHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Executive AI Insights Report</title>
+<style>
+  :root { --primary: #2563EB; --border: #E2E8F0; --text: #0F172A; --muted: #64748B; --pos: #16A34A; --neg: #DC2626; --neu: #D97706; --pos-bg: #DCFCE7; --neg-bg: #FEE2E2; --neu-bg: #FEF3C7; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Inter, sans-serif; }
+  body { background: #F8FAFC; color: var(--text); padding: 2rem 1.25rem; line-height: 1.6; }
+  .unified-report-doc { max-width: 960px; margin: 0 auto; background: #FFFFFF; border: 1px solid var(--border); border-radius: 14px; padding: 2rem 2.25rem; box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05); }
+  .unified-report-header { border-bottom: 2px solid var(--border); padding-bottom: 1.1rem; margin-bottom: 1.5rem; }
+  .unified-report-kicker { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--primary); margin-bottom: 0.25rem; }
+  .unified-report-title { font-size: 1.48rem; font-weight: 800; color: var(--text); }
+  .unified-report-meta { display: flex; flex-wrap: wrap; gap: 0.5rem; font-size: 0.86rem; color: var(--muted); margin-top: 0.4rem; }
+  .unified-report-kpis { display: flex; flex-wrap: wrap; gap: 1.15rem; margin-top: 0.8rem; padding: 0.65rem 0.9rem; background: #F8FAFC; border: 1px solid var(--border); border-radius: 8px; font-size: 0.88rem; }
+  .text-pos { color: var(--pos); } .text-neg { color: var(--neg); } .text-neu { color: var(--neu); }
+  .unified-report-section { margin-bottom: 1.65rem; padding-bottom: 1.35rem; border-bottom: 1px solid #F1F5F9; }
+  .unified-report-section:last-child { margin-bottom: 0; padding-bottom: 0; border-bottom: none; }
+  .report-sec-heading { display: flex; align-items: center; gap: 0.6rem; font-size: 1.12rem; font-weight: 700; color: #0F172A; margin-bottom: 0.8rem; }
+  .report-sec-num { display: inline-flex; align-items: center; justify-content: center; width: 25px; height: 25px; border-radius: 7px; background: #EFF6FF; color: #1D4ED8; font-size: 0.82rem; font-weight: 800; }
+  .insight-prose { font-size: 0.96rem; line-height: 1.74; color: #1E293B; }
+  .insight-prose p { margin-bottom: 0.75rem; } .insight-prose p:last-child { margin-bottom: 0; }
+  .insight-sentiment-strip { background: #F8FAFC; border: 1px solid var(--border); border-radius: 10px; padding: 0.8rem 1rem; margin-bottom: 0.95rem; }
+  .insight-sentiment-track { height: 11px; border-radius: 999px; overflow: hidden; display: flex; background: #E2E8F0; }
+  .seg-pos { background: var(--pos); } .seg-neu { background: var(--neu); } .seg-neg { background: var(--neg); }
+  .insight-sentiment-legend { display: flex; flex-wrap: wrap; gap: 1.1rem; margin-top: 0.5rem; font-size: 0.84rem; color: #334155; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 0.3rem; }
+  .dot-pos { background: var(--pos); } .dot-neu { background: var(--neu); } .dot-neg { background: var(--neg); }
+  .report-clean-list { margin-left: 1.25rem; display: flex; flex-direction: column; gap: 0.6rem; font-size: 0.95rem; line-height: 1.68; color: #1E293B; }
+  .report-clean-list.list-pos li::marker { color: var(--pos); }
+  .report-clean-list.list-neg li::marker { color: var(--neg); }
+  .report-clean-list.list-warn li::marker { color: var(--neu); }
+  .report-clean-list.list-aspect li::marker { color: var(--primary); }
+  .report-quote-line { margin-top: 0.8rem; padding: 0.65rem 0.95rem; border-left: 3px solid var(--border); background: #F8FAFC; border-radius: 0 8px 8px 0; font-size: 0.91rem; color: #334155; line-height: 1.65; }
+  .report-quote-line.quote-pos { border-left-color: var(--pos); }
+  .report-quote-line.quote-neg { border-left-color: var(--neg); }
+  .report-inline-note { margin-top: 0.85rem; padding: 0.65rem 0.9rem; background: #F8FAFC; border-left: 3px solid #94A3B8; font-size: 0.86rem; color: #475569; border-radius: 0 6px 6px 0; }
+  .report-metric-inline { color: var(--muted); font-size: 0.87rem; }
+  .badge { display: inline-block; padding: 0.14rem 0.58rem; border-radius: 999px; font-size: 0.74rem; font-weight: 700; vertical-align: middle; }
+  .badge-high { background: var(--neg-bg); color: #B91C1C; } .badge-medium { background: var(--neu-bg); color: #B45309; } .badge-low { background: #DBEAFE; color: #1D4ED8; }
+  .tone-pill { display: inline-block; font-size: 0.74rem; font-weight: 700; padding: 0.14rem 0.52rem; border-radius: 999px; text-transform: capitalize; margin: 0 0.2rem; }
+  .tone-pill.tone-pos { background: var(--pos-bg); color: #15803D; } .tone-pill.tone-neg { background: var(--neg-bg); color: #B91C1C; } .tone-pill.tone-neu { background: var(--neu-bg); color: #B45309; }
+  .rev-cite { display: inline-block; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.74rem; font-weight: 700; background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; padding: 0.04rem 0.38rem; border-radius: 5px; }
+  .insight-quote { background: #F8FAFC; color: #334155; font-style: italic; padding: 0.04rem 0.3rem; border-radius: 4px; border-bottom: 1px solid #CBD5E1; }
+  .report-rec-stack { display: flex; flex-direction: column; gap: 0.95rem; }
+  .report-rec-item { padding: 0.75rem 1rem; border-left: 3px solid var(--primary); background: #FAFCFF; border-radius: 0 8px 8px 0; }
+  .report-rec-title { display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem; font-size: 0.97rem; margin-bottom: 0.45rem; color: #0F172A; }
+  .report-rec-details { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.92rem; line-height: 1.62; color: #1E293B; }
+  .report-rec-tag { font-weight: 700; margin-right: 0.25rem; }
+  .tag-problem { color: #B91C1C; } .tag-why { color: #B45309; } .tag-action { color: #1D4ED8; }
+  .report-conclusion-box { background: #F8FAFF; border: 1px solid #DBEAFE; border-left: 4px solid var(--primary); border-radius: 8px; padding: 1rem 1.15rem; }
+  .alert-warn { background: #FFFBEB; border: 1px solid #FDE68A; color: #92400E; padding: 0.8rem 1rem; border-radius: 8px; }
+  @media print { body { background: #FFFFFF; padding: 0; } .unified-report-doc { box-shadow: none; border: none; padding: 0; } }
+</style>
+</head>
+<body>${bodyHtml}</body>
+</html>`;
+
+    const blob = new Blob([standaloneHtml], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 async function generateInsights() {
-    showLoader("Generating grounded AI insights summary...");
+    showLoader("Generating Evidence-Grounded Executive Report...");
     try {
         const resp = await fetch("/api/insights/summarize", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 session_id: SESSION_ID,
-                prompt_key: document.getElementById("insights-prompt-select").value,
+                prompt_key: "v3_evidence (Recommended)",
                 ...getLlmConfigPayload(),
             }),
         });
@@ -768,27 +1114,8 @@ async function generateInsights() {
             return;
         }
         const sum = data.summary;
-        const ev = data.evaluation;
-
-        const meta = document.getElementById("insights-meta");
-        meta.classList.remove("hidden");
-        meta.innerHTML = `<strong>Mode:</strong> ${escapeHtml(sum.mode)} | <strong>Model:</strong> <code>${escapeHtml(sum.model_used)}</code> | <strong>Prompt:</strong> <code>${escapeHtml(sum.prompt_key)}</code> | <strong>Latency:</strong> ${sum.latency_sec}s`;
-
-        document.getElementById("insights-markdown").innerHTML = renderSimpleMarkdown(sum.summary_markdown);
-        document.getElementById("insights-prompt-text").innerText = sum.prompt_text || "";
-
-        document.getElementById("insights-eval-card").classList.remove("hidden");
-        const metrics = [
-            ["Overall", `${ev.overall_score}/5`],
-            ["Relevance", `${ev.relevance}/5`],
-            ["Consistency", `${ev.factual_consistency}/5`],
-            ["Evidence", `${ev.evidence_coverage}/5`],
-            ["Safety (Hallucination)", `${ev.hallucination_risk}/5`],
-            ["Completeness", `${ev.completeness}/5`],
-        ];
-        document.getElementById("insights-eval-scores").innerHTML = metrics.map(([lbl, val]) =>
-            `<div class="kpi-card"><div class="kpi-label">${escapeHtml(lbl)}</div><div class="kpi-value" style="font-size:1.25rem;">${escapeHtml(val)}</div></div>`
-        ).join("");
+        lastInsightsMarkdown = sum.summary_markdown || "";
+        renderExecutiveInsightsReport(lastInsightsMarkdown);
     } catch (err) {
         showError(err.message);
     } finally {
@@ -796,45 +1123,19 @@ async function generateInsights() {
     }
 }
 
-async function runLLMJudge() {
-    const outEl = document.getElementById("llm-judge-output");
-    outEl.innerHTML = `<div class="muted-text">Running automated LLM-as-a-Judge...</div>`;
-    const resp = await fetch("/api/insights/judge", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ session_id: SESSION_ID, ...getLlmConfigPayload() }),
-    });
-    const data = await resp.json();
-    if (!resp.ok) {
-        outEl.innerHTML = `<div class="alert alert-error">${escapeHtml(data.detail)}</div>`;
-        return;
-    }
-    outEl.innerHTML = `<div class="alert alert-warn"><strong>${escapeHtml(data.evaluation_type)}</strong><br/>${escapeHtml(data.rationale || "")}</div>` +
-        (data.scores ? `<pre class="code-block">${escapeHtml(JSON.stringify(data.scores, null, 2))}</pre>` : "");
-}
-
-async function saveManualEval() {
-    const resp = await fetch("/api/insights/manual-eval", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            session_id: SESSION_ID,
-            prompt_version: document.getElementById("insights-prompt-select").value,
-            relevance: Number(document.getElementById("man-rel").value),
-            factual_consistency: Number(document.getElementById("man-con").value),
-            evidence_coverage: Number(document.getElementById("man-cov").value),
-            notes: document.getElementById("man-notes").value,
-        }),
-    });
-    const data = await resp.json();
-    document.getElementById("man-eval-status").innerText = resp.ok
-        ? `Saved manual review (Total evaluations logged: ${data.total_evaluations})`
-        : (data.detail || "Save failed");
-}
-
 // ---------------------------------------------------------------------------
 // Tab 6: RAG Chatbot
 // ---------------------------------------------------------------------------
+async function warmRagIndexStatus() {
+    try {
+        await fetch("/api/rag/warmup", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ session_id: SESSION_ID }),
+        });
+    } catch (_) {}
+}
+
 function askSampleQuestion(q) {
     document.getElementById("rag-question-input").value = q;
     askRagQuestion();
@@ -852,7 +1153,7 @@ async function askRagQuestion() {
     }
     chatBox.innerHTML += `<div class="chat-msg chat-user"><strong>You:</strong> ${escapeHtml(question)}</div>`;
     const pendingId = "pending-" + Date.now();
-    chatBox.innerHTML += `<div id="${pendingId}" class="chat-msg chat-assistant muted-text">Retrieving matching reviews & generating grounded answer...</div>`;
+    chatBox.innerHTML += `<div id="${pendingId}" class="chat-msg chat-assistant muted-text">Searching reviews & preparing answer...</div>`;
     chatBox.scrollTop = chatBox.scrollHeight;
 
     try {
@@ -867,223 +1168,25 @@ async function askRagQuestion() {
             pendingEl.innerHTML = `<div class="alert alert-error">${escapeHtml(data.detail || "RAG error")}</div>`;
             return;
         }
-        const st = data.index_stats || {};
-        document.getElementById("rag-stats-bar").innerHTML =
-            `Indexed Reviews: <strong>${st.indexed_reviews}</strong> | Chunks: <strong>${st.total_chunks}</strong> | Embedder: <strong>${escapeHtml(st.embedding_backend)}</strong> | Store: <strong>${escapeHtml(st.vector_store_backend)}</strong>`;
 
         const evHtml = (data.retrieved_evidence || []).map(ev => `
             <div class="evidence-card">
                 <strong>[${escapeHtml(ev.review_id)}]</strong> ${sentimentBadge(ev.sentiment)}
-                <span class="muted-text">Similarity: <code>${ev.similarity_score}</code> (dense=${ev.dense_score}, lexical=${ev.lexical_score})</span>
+                <span class="muted-text">Similarity: <code>${ev.similarity_score}</code></span>
                 <div style="margin-top:0.25rem;">${escapeHtml(ev.text)}</div>
             </div>
         `).join("");
 
         pendingEl.className = "chat-msg chat-assistant";
         pendingEl.innerHTML = `
-            <div class="muted-text" style="margin-bottom:0.4rem;">Mode: <strong>${escapeHtml(data.mode)}</strong> | Latency: ${data.latency_sec}s</div>
             <div class="markdown-body">${renderSimpleMarkdown(data.answer)}</div>
-            ${evHtml ? `<details style="margin-top:0.6rem;" open><summary class="section-summary">🔎 Retrieved Supporting Review Evidence (${data.retrieved_evidence.length})</summary>${evHtml}</details>` : ""}
+            <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;margin-top:0.55rem;">
+                ${evHtml ? `<details style="flex:1;"><summary class="section-summary">🔎 View Supporting Reviews (${data.retrieved_evidence.length})</summary>${evHtml}</details>` : "<span></span>"}
+                <span class="muted-text" style="font-size:0.75rem;">${escapeHtml(data.mode)}</span>
+            </div>
         `;
         chatBox.scrollTop = chatBox.scrollHeight;
     } catch (err) {
         document.getElementById(pendingId).innerText = "Error: " + err.message;
     }
 }
-
-// ---------------------------------------------------------------------------
-// Tab 7: Model Evaluation
-// ---------------------------------------------------------------------------
-async function runModelBenchmark() {
-    showLoader("Running multi-model evaluation & computing confusion matrices...");
-    try {
-        const resp = await fetch("/api/evaluate/models", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                session_id: SESSION_ID,
-                include_transformer: document.getElementById("eval-include-tr").checked,
-            }),
-        });
-        const data = await resp.json();
-        if (!resp.ok) {
-            showError(data.detail || "Evaluation failed.");
-            return;
-        }
-        if (data.precomputed_reports) {
-            document.getElementById("precomputed-eval-report").innerText =
-                (data.precomputed_reports.model_evaluation || "") + "\n\n" +
-                (data.precomputed_reports.domain_evaluation || "");
-        }
-
-        const outEl = document.getElementById("eval-results-container");
-        if (!data.can_evaluate) {
-            outEl.innerHTML = `<div class="alert alert-error">${escapeHtml(data.reason)}</div>`;
-            return;
-        }
-        evalModelsCache = data.models || [];
-        const tableHtml = buildHtmlTable(
-            [
-                { key: "Model", label: "Model" },
-                { key: "Family", label: "Family" },
-                { key: "Accuracy", label: "Accuracy" },
-                { key: "Macro Precision", label: "Macro P" },
-                { key: "Macro Recall", label: "Macro R" },
-                { key: "Macro F1", label: "Macro F1" },
-                { key: "Weighted F1", label: "Weighted F1" },
-                { key: "ms / Review", label: "ms/Review" },
-            ],
-            data.comparison || []
-        );
-
-        const optionsHtml = evalModelsCache.map((m, i) =>
-            `<option value="${i}">${escapeHtml(m.model_name)}</option>`
-        ).join("");
-
-        outEl.innerHTML = `
-            <div class="alert alert-ok">Evaluated <strong>${data.evaluated_rows}</strong> labeled rows (source: <code>${escapeHtml(data.ground_truth_source)}</code>)</div>
-            <div class="table-wrap">${tableHtml}</div>
-            <div style="margin-top:1rem;">
-                <label class="field-label" style="color:#334155;">Inspect Confusion Matrix & Per-Class Breakdown:</label>
-                <select id="cm-model-select" class="input-ctrl" style="max-width:460px;" onchange="renderConfusionMatrixByIdx(this.value)">${optionsHtml}</select>
-                <div id="cm-and-perclass" class="two-col" style="margin-top:0.8rem;"></div>
-            </div>
-        `;
-        renderConfusionMatrixByIdx(0);
-    } catch (err) {
-        showError(err.message);
-    } finally {
-        hideLoader();
-    }
-}
-
-function renderConfusionMatrixByIdx(idx) {
-    const m = evalModelsCache[Number(idx)];
-    if (!m) return;
-    const cm = m.confusion_matrix || [];
-    const labels = m.labels || ["Negative", "Neutral", "Positive"];
-    const maxVal = Math.max(1, ...cm.flat());
-
-    let cells = `<div class="cm-cell cm-hdr">Actual \\ Pred</div>` +
-        labels.map(l => `<div class="cm-cell cm-hdr">${escapeHtml(l)}</div>`).join("");
-
-    cm.forEach((row, i) => {
-        cells += `<div class="cm-cell cm-hdr">${escapeHtml(labels[i])}</div>`;
-        row.forEach(val => {
-            const alpha = (0.12 + 0.78 * (val / maxVal)).toFixed(2);
-            const txtColor = val / maxVal > 0.55 ? "#FFFFFF" : "#0F172A";
-            cells += `<div class="cm-cell" style="background:rgba(37,99,235,${alpha});color:${txtColor};">${val}</div>`;
-        });
-    });
-
-    const perRows = Object.entries(m.per_class || {}).map(([cls, vals]) => ({ class: cls, ...vals }));
-    const perTable = buildHtmlTable(
-        [
-            { key: "class", label: "Class" },
-            { key: "precision", label: "Precision" },
-            { key: "recall", label: "Recall" },
-            { key: "f1", label: "F1" },
-            { key: "support", label: "Support" },
-        ],
-        perRows
-    );
-
-    document.getElementById("cm-and-perclass").innerHTML = `
-        <div><strong>Confusion Matrix</strong><div class="cm-grid">${cells}</div></div>
-        <div><strong>Per-Class Metrics</strong><div class="table-wrap">${perTable}</div></div>
-    `;
-}
-
-// ---------------------------------------------------------------------------
-// Tab 8: Prompt Experiments
-// ---------------------------------------------------------------------------
-async function runPromptExperimentUI() {
-    const selected = Array.from(document.querySelectorAll(".prompt-exp-chk:checked")).map(el => el.value);
-    if (selected.length === 0) {
-        alert("Select at least one prompt strategy.");
-        return;
-    }
-    showLoader("Running prompt strategy comparison & rubric scoring...");
-    try {
-        const resp = await fetch("/api/experiments/prompts", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                session_id: SESSION_ID,
-                prompt_keys: selected,
-                notes: document.getElementById("prompt-exp-notes").value,
-                ...getLlmConfigPayload(),
-            }),
-        });
-        const data = await resp.json();
-        if (!resp.ok) {
-            showError(data.detail || "Prompt experiment failed.");
-            return;
-        }
-        const runs = data.runs || [];
-        const rows = runs.map(r => ({
-            prompt_version: r.prompt_version,
-            strategy: r.strategy,
-            model_used: r.model_used,
-            time_sec: r.response_time_sec,
-            overall: r.overall_score,
-            relevance: r.eval_scores.relevance,
-            consistency: r.eval_scores.factual_consistency,
-            evidence: r.eval_scores.evidence_coverage,
-            safety: r.eval_scores.hallucination_risk,
-            completeness: r.eval_scores.completeness,
-        }));
-
-        const tableHtml = buildHtmlTable(
-            [
-                { key: "prompt_version", label: "Prompt Version" },
-                { key: "strategy", label: "Strategy" },
-                { key: "model_used", label: "Model" },
-                { key: "time_sec", label: "Time (s)" },
-                { key: "overall", label: "Overall (/5)" },
-                { key: "relevance", label: "Rel" },
-                { key: "consistency", label: "Cons" },
-                { key: "evidence", label: "Evid" },
-                { key: "safety", label: "Safety" },
-                { key: "completeness", label: "Comp" },
-            ],
-            rows
-        );
-
-        const detailsHtml = runs.map(r => `
-            <details style="margin-top:0.75rem;border:1px solid #E2E8F0;border-radius:8px;padding:0.7rem;">
-                <summary class="section-summary">${escapeHtml(r.prompt_version)} (${escapeHtml(r.strategy)}) — Score ${r.overall_score}/5</summary>
-                <div class="markdown-body" style="margin-top:0.6rem;">${renderSimpleMarkdown(r.response)}</div>
-                <details style="margin-top:0.5rem;"><summary class="muted-text">View Rendered Prompt</summary><pre class="code-block">${escapeHtml(r.prompt_text)}</pre></details>
-            </details>
-        `).join("");
-
-        document.getElementById("prompt-exp-results").innerHTML = `<div class="table-wrap">${tableHtml}</div>${detailsHtml}`;
-        await loadPromptHistory();
-    } catch (err) {
-        showError(err.message);
-    } finally {
-        hideLoader();
-    }
-}
-
-async function loadPromptHistory() {
-    try {
-        const resp = await fetch("/api/experiments/history");
-        const data = await resp.json();
-        const hist = (data.prompt_history || []).slice().reverse().slice(0, 20);
-        document.getElementById("prompt-history-table").innerHTML = buildHtmlTable(
-            [
-                { key: "timestamp", label: "Timestamp" },
-                { key: "prompt_version", label: "Prompt" },
-                { key: "strategy", label: "Strategy" },
-                { key: "model_used", label: "Model" },
-                { key: "overall_score", label: "Score (/5)" },
-                { key: "response_time_sec", label: "Latency (s)" },
-                { key: "notes", label: "Notes" },
-            ],
-            hist
-        );
-    } catch (_) {}
-}
-

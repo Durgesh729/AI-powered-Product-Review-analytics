@@ -1,8 +1,20 @@
-Summarize the following customer product reviews concisely based only on the provided data.
+Write a clear, natural-language business report summarizing the customer product reviews below using these exact headings:
+### 1. Executive Summary
+### 2. Overall Customer Sentiment
+### 3. Customer Appreciation and Product Strengths
+### 4. Customer Dissatisfaction and Product Weaknesses
+### 5. Recurring Customer Complaints
+### 6. Aspect-Based Analysis
+### 7. Business Recommendations
+### 8. Final Conclusion
+
+Use only the verified figures and review samples below, explain what the numbers mean in plain English, cite review IDs where relevant, and note any areas with limited evidence.
 
 DATA CONTEXT:
 {metrics_context}
 
+SIGNALS:
+{signals_context}
+
 REVIEW SAMPLES:
 {reviews_context}
-

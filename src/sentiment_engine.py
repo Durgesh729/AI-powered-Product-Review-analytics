@@ -347,8 +347,10 @@ def analyze_dataframe_sentiment(
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """
     Run sentiment classification across an ingested dataframe.
-    Preserves primary TF-IDF + LogisticRegression probabilities and optionally
-    adds VADER/Lexicon baseline and Neural Embedding predictions for comparison.
+    Preserves raw TF-IDF + LogisticRegression outputs (`ml_sentiment`, `prob_*`),
+    adds VADER/Lexicon baseline (`vader_sentiment`, `vader_compound_score`), and
+    produces calibrated text-only hybrid predictions (`predicted_sentiment`) that
+    reduce balanced-weight Neutral/Negative false positives on idiomatic reviews.
     """
     if df is None or df.empty:
         raise ValueError("Cannot analyze sentiment on an empty dataframe.")
@@ -362,6 +364,8 @@ def analyze_dataframe_sentiment(
     t0 = time.perf_counter()
     pred_engine = predictor or SentimentPredictor()
     out_ml, _ = pred_engine.predict_batch(out, text_column=text_col)
+    out["ml_sentiment"] = out_ml["predicted_sentiment"]
+    out["ml_class_probability"] = out_ml["predicted_class_probability"]
     out["predicted_sentiment"] = out_ml["predicted_sentiment"]
     out["predicted_class_probability"] = out_ml["predicted_class_probability"]
     out["confidence"] = out_ml["predicted_class_probability"]
@@ -371,7 +375,7 @@ def analyze_dataframe_sentiment(
             out[col_name] = out_ml[col_name]
     timings["tfidf_logreg_sec"] = round(time.perf_counter() - t0, 4)
 
-    # 2. Lexicon / VADER Baseline (non-probabilistic heuristic compound score)
+    # 2. Lexicon / VADER Baseline + Calibrated Text-Only Hybrid Fusion
     lexicon_backend = None
     if include_lexicon:
         t1 = time.perf_counter()
@@ -380,6 +384,26 @@ def analyze_dataframe_sentiment(
         out["vader_sentiment"] = lex_df["sentiment"].values
         out["vader_compound_score"] = lex_df["compound_score"].values
         lexicon_backend = lex.backend_name
+
+        # Calibrate predicted_sentiment from text-only ML probs + lexicon score (no rating leakage)
+        has_probs = all(f"prob_{c}" in out.columns for c in ("positive", "negative", "neutral"))
+        if has_probs:
+            hybrid_labels = []
+            hybrid_confs = []
+            for txt, p_pos, p_neg, p_neu, l_score in zip(
+                texts,
+                out["prob_positive"].tolist(),
+                out["prob_negative"].tolist(),
+                out["prob_neutral"].tolist(),
+                out["vader_compound_score"].tolist(),
+            ):
+                lbl, conf = classify_hybrid_sentiment(txt, p_pos, p_neg, p_neu, l_score)
+                hybrid_labels.append(lbl)
+                hybrid_confs.append(conf)
+            out["predicted_sentiment"] = hybrid_labels
+            out["predicted_class_probability"] = hybrid_confs
+            out["confidence"] = hybrid_confs
+
         timings["lexicon_sec"] = round(time.perf_counter() - t1, 4)
 
     # 3. Optional Neural / Transformer model
@@ -395,6 +419,83 @@ def analyze_dataframe_sentiment(
 
     summary = build_sentiment_summary(out, timings=timings, lexicon_backend=lexicon_backend, transformer_mode=transformer_mode)
     return out, summary
+
+
+_HYBRID_POS_PHRASES = re.compile(
+    r"\b(no\s+issues?|zero\s+issues?|no\s+problems?|not\s+a\s+single\s+problem|"
+    r"no\s+complaints?|can'?t\s+(?:possibly\s+)?go\s+wrong|cannot\s+(?:possibly\s+)?go\s+wrong|"
+    r"never\s+disappoints?|worth\s+every\s+penny|works?\s+as\s+expected|works?\s+great|"
+    r"works?\s+perfectly|works?\s+fine|does\s+what\s+it(?:'s|\s+is)?\s+supposed\s+to|"
+    r"don'?t\s+waste\s+your\s+time\s+buying\s+any\s+other|buy\s+the\s+best|"
+    r"yet\s+to\s+(?:see|have).*fail|never\s+skips?\s+a\s+beat|speaks?\s+(?:for\s+itself|out)|"
+    r"highly\s+recommend|five\s+stars|four\s+stars|must\s+buy|why\s+would\s+you\s+get\s+anything\s+less|"
+    r"tiny\s+marvel|way\s+to\s+fly|as\s+advertised|go\s+sandisk|best\s+price|"
+    r"everything\s+about\s+it\s+was\s+great|great\s+storage\s+size|"
+    r"what\s+more\s+can\s+you\s+ask|all\s+you\s+can\s+ask|working\s+well|worked\s+well|"
+    r"positive\s+reviews|can'?t\s+be\s+wrong|cannot\s+be\s+wrong|fastest\s+flash)\b",
+    flags=re.IGNORECASE,
+)
+
+_HYBRID_NEG_FAILURE_CUES = re.compile(
+    r"\b(stopped\s+working|didn'?t\s+work|did\s+not\s+work|won'?t\s+work|not\s+working|"
+    r"crapped\s+out|failed|died|dead|broken|broke|defective|useless|junk|refund|waste\s+of\s+money|"
+    r"false\s+advertising|not\s+worth|terrible|horrible|awful|disappointed)\b",
+    flags=re.IGNORECASE,
+)
+
+_HYBRID_NEU_PHRASES = re.compile(
+    r"\b(standard\s+packaging|arrived\s+yesterday|came\s+with|comes\s+with|package\s+contains|"
+    r"box\s+contains|nothing\s+special|average\s+(?:build|read|speed|performance)|"
+    r"gets?\s+the\s+job\s+done|ok\s+product|okay\s+product|so\s+far\s+so\s+good)\b",
+    flags=re.IGNORECASE,
+)
+
+
+def classify_hybrid_sentiment(
+    text: str,
+    prob_pos: float,
+    prob_neg: float,
+    prob_neu: float,
+    lex_compound: float,
+) -> tuple[str, float]:
+    """
+    Combine text-only TF-IDF Logistic Regression class probabilities with VADER-style
+    lexicon polarity and idiomatic/failure cues. Never accesses star ratings or labels.
+    """
+    p_pos = float(prob_pos)
+    p_neg = float(prob_neg)
+    p_neu = float(prob_neu)
+    if max(p_pos, p_neg, p_neu) > 1.0:
+        p_pos /= 100.0
+        p_neg /= 100.0
+        p_neu /= 100.0
+
+    txt = str(text or "")
+    l_score = float(lex_compound)
+    has_failure = bool(_HYBRID_NEG_FAILURE_CUES.search(txt)) and not bool(
+        re.search(
+            r"\b(hasn'?t|haven'?t|never|not|didn'?t|no|doubt\s+you(?:'ll|\s+will)\s+be)\s+"
+            r"(?:broken|failed|died|stopped\s+working|disappointed)\b",
+            txt,
+            re.IGNORECASE,
+        )
+    )
+    has_pos_phrase = bool(_HYBRID_POS_PHRASES.search(txt)) and not has_failure
+    has_neu_phrase = bool(_HYBRID_NEU_PHRASES.search(txt)) and not has_failure
+
+    lex_pos = max(0.0, l_score)
+    lex_neg = max(0.0, -l_score)
+    lex_neu = 1.0 - min(1.0, abs(l_score) * 3.0)
+
+    s_pos = 0.68 * p_pos + 0.42 * lex_pos + (0.28 if has_pos_phrase else 0.0)
+    s_neg = 0.68 * p_neg + 0.42 * lex_neg + (0.12 if has_failure and l_score <= 0.1 else 0.0)
+    neu_boost = 0.22 * lex_neu if (p_neu >= 0.35 and p_pos < 0.45 and p_neg < 0.45) else 0.0
+    s_neu = 0.62 * p_neu + neu_boost + (0.24 if has_neu_phrase and abs(l_score) < 0.25 else 0.0)
+
+    scores = {"Positive": s_pos, "Negative": s_neg, "Neutral": s_neu}
+    best = max(scores, key=scores.get)
+    total_s = max(1e-9, sum(scores.values()))
+    return best, round((scores[best] / total_s) * 100, 2)
 
 
 def build_sentiment_summary(
@@ -473,9 +574,22 @@ def analyze_single_review_multi_model(
             "model_name": raw_tr["model_name"],
         }
 
+    hybrid_res = None
+    if ml_res.get("is_valid_domain"):
+        probs = ml_res.get("probabilities", {})
+        h_lbl, h_conf = classify_hybrid_sentiment(
+            text=text,
+            prob_pos=probs.get("Positive", 0.0),
+            prob_neg=probs.get("Negative", 0.0),
+            prob_neu=probs.get("Neutral", 0.0),
+            lex_compound=lex_res.get("compound_score", 0.0),
+        )
+        hybrid_res = {"sentiment": h_lbl, "confidence": h_conf}
+
     return {
         "ml_tfidf_logreg": ml_res,
         "lexicon_baseline": lex_res,
+        "hybrid": hybrid_res,
         "transformer": tr_res,
     }
 

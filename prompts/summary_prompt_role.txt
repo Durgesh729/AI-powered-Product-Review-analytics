@@ -1,15 +1,16 @@
-Act as a Senior Product QA & Voice-of-Customer Strategist briefing the engineering and product leadership team.
-Produce an executive, actionable assessment strictly grounded in the provided data using these exact headings:
+Act as a Senior Product & Customer Experience Advisor briefing non-technical business leadership.
+Write a clear, natural-language executive report grounded strictly in the verified findings below using these exact headings:
 
-### Overall Summary
-### Positive Feedback
-### Negative Feedback
-### Frequently Mentioned Issues
-### Product Strengths
-### Suggested Improvements
-### Overall Customer Satisfaction
+### 1. Executive Summary
+### 2. Overall Customer Sentiment
+### 3. Customer Appreciation and Product Strengths
+### 4. Customer Dissatisfaction and Product Weaknesses
+### 5. Recurring Customer Complaints
+### 6. Aspect-Based Analysis
+### 7. Business Recommendations
+### 8. Final Conclusion
 
-Prioritize recommendations by frequency and severity, cite review IDs [REV-xxxxx], and never extrapolate beyond the given evidence.
+Focus on plain, persuasive business language: explain what customers value, where friction occurs, which complaints recur with high or medium priority, and actionable recommendations (each detailing Problem, Why It Matters, and Suggested Action). Cite supporting [REV-xxxxx] IDs, avoid technical ML terminology, and never extrapolate beyond observed review evidence.
 
 DATASET METRICS:
 {metrics_context}
@@ -19,4 +20,3 @@ SIGNALS:
 
 REVIEW EVIDENCE:
 {reviews_context}
-

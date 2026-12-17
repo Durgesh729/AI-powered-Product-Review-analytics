@@ -5,7 +5,11 @@ import pandas as pd
 from src.aspect_analysis import AspectSentimentAnalyzer
 from src.complaint_extraction import extract_complaints_from_dataframe
 from src.prediction import SentimentPredictor
-from src.sentiment_engine import LexiconSentimentAnalyzer, analyze_dataframe_sentiment
+from src.sentiment_engine import (
+    LexiconSentimentAnalyzer,
+    analyze_dataframe_sentiment,
+    classify_hybrid_sentiment,
+)
 
 
 def test_predictor_matches_multi_domain_raw_mode():
@@ -72,4 +76,33 @@ def test_complaint_extraction_and_dataframe_pipeline():
     complaints = set(cmp_df["complaint"])
     assert "Battery Drains / Charging Failure" in complaints
     assert "Defective / Stopped Working" in complaints
+
+
+def test_hybrid_calibration_handles_neutral_and_idiomatic_positive():
+    pred = SentimentPredictor()
+    lex = LexiconSentimentAnalyzer()
+
+    neu_txt = "The package arrived yesterday in standard packaging."
+    ml_neu = pred.predict_single(neu_txt)
+    lx_neu = lex.score_text(neu_txt)
+    h_neu, _ = classify_hybrid_sentiment(
+        neu_txt,
+        ml_neu["probabilities"]["Positive"],
+        ml_neu["probabilities"]["Negative"],
+        ml_neu["probabilities"]["Neutral"],
+        lx_neu["compound_score"],
+    )
+    assert h_neu == "Neutral"
+
+    pos_txt = "A RENOUND NAME BRAND - THE NAME OF ITSELF SPEAKS OUT. GO SANDISK GO!"
+    ml_pos = pred.predict_single(pos_txt)
+    lx_pos = lex.score_text(pos_txt)
+    h_pos, _ = classify_hybrid_sentiment(
+        pos_txt,
+        ml_pos["probabilities"]["Positive"],
+        ml_pos["probabilities"]["Negative"],
+        ml_pos["probabilities"]["Neutral"],
+        lx_pos["compound_score"],
+    )
+    assert h_pos == "Positive"
 

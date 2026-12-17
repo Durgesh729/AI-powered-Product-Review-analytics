@@ -1,17 +1,20 @@
-Analyze the provided product review dataset and generate a structured report using ONLY these exact markdown headings:
+Analyze the customer review dataset below and produce a clear, readable Natural-Language Executive Report for a business manager using ONLY these exact markdown headings:
 
-### Overall Summary
-### Positive Feedback
-### Negative Feedback
-### Frequently Mentioned Issues
-### Product Strengths
-### Suggested Improvements
-### Overall Customer Satisfaction
+### 1. Executive Summary
+### 2. Overall Customer Sentiment
+### 3. Customer Appreciation and Product Strengths
+### 4. Customer Dissatisfaction and Product Weaknesses
+### 5. Recurring Customer Complaints
+### 6. Aspect-Based Analysis
+### 7. Business Recommendations
+### 8. Final Conclusion
 
-Rules:
-- Use only the statistics and review excerpts provided below.
-- Do not invent customer feedback or unsupported claims.
-- If the sample size is small, explicitly note that evidence is limited.
+Writing & Grounding Rules:
+- Write in complete sentences and short, readable paragraphs; explain what numbers mean instead of dumping raw labels.
+- Use only verified counts, percentages, aspects, complaints, and review excerpts provided below.
+- Cite review IDs ([REV-xxxxx]) when referencing customer statements, and avoid technical NLP jargon.
+- Only discuss aspects with sufficient supporting mentions; clearly note missing or insufficient evidence.
+- For Business Recommendations, format each item with Problem, Why It Matters, and Recommended Action.
 
 STATISTICAL SUMMARY:
 {metrics_context}
@@ -21,4 +24,3 @@ ASPECT & COMPLAINT SIGNALS:
 
 REPRESENTATIVE REVIEW EVIDENCE:
 {reviews_context}
-

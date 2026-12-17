@@ -77,6 +77,7 @@ def test_fastapi_endpoints_and_security():
     single = client.post("/api/predict/single", json={"text": "Excellent battery life and fast delivery!"})
     assert single.status_code == 200
     assert single.json()["sentiment"] == "Positive"
+    assert single.json().get("transformer") is not None
 
     # Empty CSV should return 400, not 500
     empty_csv = io.BytesIO(b"reviewText\n")
@@ -106,10 +107,50 @@ def test_fastapi_dashboard_and_analytics_workflow():
     import os
     client = TestClient(app)
 
-    # 1. HTML5 / CSS3 / JS frontend routes
+    # 1. HTML5 / CSS3 / JS frontend routes & removed features check
     home = client.get("/")
     assert home.status_code == 200
     assert "AI-Powered Product Review Analytics" in home.text
+    for active_tab in [
+        "1. Overview",
+        "2. Sentiment Analysis",
+        "3. Aspect Analysis",
+        "4. Customer Complaints",
+        "5. AI Insights",
+        "6. Ask Your Reviews",
+    ]:
+        assert active_tab in home.text
+
+    for removed_label in [
+        "Column Mapping & Options",
+        "Pre-Computed Held-Out Multi-Domain Reports",
+        "Optional LLM Structured Complaint Extraction",
+        "7. Model Evaluation",
+        "8. Prompt Experiments",
+        "Submit Manual Human Review Score",
+        "Inspect Grounded Prompt Sent to Model",
+        "FastAPI • NLP • ABSA • RAG • Insights",
+        "llm-status-pill",
+        "GenAI / LLM Settings",
+        "Cleaned Dataset Preview",
+        "Model Probability Transparency",
+        "Granular Sub-Aspects",
+        "Top Critical Phrases (N-grams)",
+        "Discovered NMF Complaint Topics",
+        "insights-prompt-select",
+        "GenAI Grounding Evaluation",
+        "Run Automated LLM-as-a-Judge",
+        "all-MiniLM-L6-v2",
+        "rag-stats-bar",
+        "Use LLM ABSA",
+        "absa-use-llm",
+        "copy-insights-btn",
+        "Copy Report",
+        "Include MiniLM Neural Model",
+        "single-include-tr",
+    ]:
+        assert removed_label not in home.text
+    assert "download-insights-btn" in home.text
 
     css = client.get("/static/styles.css")
     assert css.status_code == 200
@@ -119,6 +160,9 @@ def test_fastapi_dashboard_and_analytics_workflow():
     samples = client.get("/api/datasets/samples")
     assert samples.status_code == 200
     assert len(samples.json()["samples"]) >= 1
+    templates = samples.json()["prompt_templates"]
+    assert len(templates) == 1
+    assert templates[0]["key"] == "v3_evidence (Recommended)"
 
     # 2. Inspect & analyze labeled benchmark dataset via API
     sid = "pytest_sess"
@@ -145,6 +189,7 @@ def test_fastapi_dashboard_and_analytics_workflow():
         payload = analyze_resp.json()
         assert payload["ingestion"]["clean_rows"] == 45
         assert payload["sentiment"]["summary"]["total_reviews"] == 45
+        assert len(payload["reviews_preview"]) == 45
 
         # 3. Single ABSA
         absa_resp = client.post(
@@ -156,12 +201,20 @@ def test_fastapi_dashboard_and_analytics_workflow():
         assert sub_map.get("Camera") == "Positive"
         assert sub_map.get("Battery") == "Negative"
 
-        # 4. AI Insights Summarization
-        sum_resp = client.post("/api/insights/summarize", json={"session_id": sid})
+        # 4. AI Insights 8-Section Executive Report (strictly single Evidence-Grounded mode)
+        sum_resp = client.post("/api/insights/summarize", json={"session_id": sid, "prompt_key": "v1_basic"})
         assert sum_resp.status_code == 200
-        assert "### Overall Summary" in sum_resp.json()["summary"]["summary_markdown"]
+        assert sum_resp.json()["summary"]["prompt_key"] == "v3_evidence (Recommended)"
+        md = sum_resp.json()["summary"]["summary_markdown"]
+        assert "### 1. Executive Summary" in md
+        assert "### 8. Final Conclusion" in md
+        assert sum_resp.json()["evaluation"]["completeness"] == 5
 
-        # 5. RAG Chatbot (grounded + OOD refusal)
+        # 5. RAG Chatbot (warmup, grounded answer + OOD refusal)
+        warm_resp = client.post("/api/rag/warmup", json={"session_id": sid})
+        assert warm_resp.status_code == 200
+        assert warm_resp.json()["ready"] is True
+
         rag_ok = client.post(
             "/api/rag/ask",
             json={"session_id": sid, "question": "What battery or overheating problems are mentioned?"},
@@ -176,22 +229,11 @@ def test_fastapi_dashboard_and_analytics_workflow():
         assert rag_ood.status_code == 200
         assert rag_ood.json()["has_sufficient_evidence"] is False
 
-        # 6. Model Evaluation
-        eval_resp = client.post(
-            "/api/evaluate/models",
-            json={"session_id": sid, "include_transformer": True},
-        )
-        assert eval_resp.status_code == 200
-        assert eval_resp.json()["can_evaluate"] is True
-        assert len(eval_resp.json()["models"]) >= 3
-
-        # 7. Prompt Experiments
-        prm_resp = client.post(
-            "/api/experiments/prompts",
-            json={"session_id": sid, "prompt_keys": ["v1_basic", "v3_evidence (Recommended)"]},
-        )
-        assert prm_resp.status_code == 200
-        assert len(prm_resp.json()["runs"]) == 2
+        # 6. Removed feature endpoints return 404
+        assert client.post("/api/evaluate/models", json={"session_id": sid}).status_code == 404
+        assert client.post("/api/experiments/prompts", json={"session_id": sid}).status_code == 404
+        assert client.post("/api/complaints/llm", json={"session_id": sid}).status_code == 404
+        assert client.post("/api/insights/manual-eval", json={"session_id": sid}).status_code == 404
     finally:
         if os.path.exists(out_analyzed):
             os.remove(out_analyzed)
