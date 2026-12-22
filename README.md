@@ -10,13 +10,13 @@
 [![Scikit-Learn](https://img.shields.io/badge/ML-Scikit--Learn-F7931E.svg)](https://scikit-learn.org/)
 [![Transformers](https://img.shields.io/badge/NLP-HuggingFace%20Transformers-FFD21E.svg)](https://huggingface.co/)
 
-An end-to-end **NLP, Generative AI, RAG, and Model Evaluation** system that transforms raw e-commerce customer review CSV datasets into sentiment intelligence, aspect-level diagnostics, complaint clusters, evidence-grounded executive summaries, and interactive review Q&A.
+An end-to-end **NLP, Generative AI, and RAG** analytics system that transforms raw e-commerce customer review CSV datasets into sentiment intelligence, aspect-level diagnostics, complaint clusters, evidence-grounded executive reports, and interactive review Q&A.
 
 ---
 
 ## 1. Project Overview
 
-Originally developed as a Multi-Domain Product Feedback Sentiment Classifier (FastAPI + HTML5/CSS3/Vanilla JS + TF-IDF + Logistic Regression trained across 31 Amazon product categories), this project has been upgraded into a modular **AI-Powered Product Review Analytics & Intelligent Insights System**. It preserves the exact **FastAPI + HTML5 + CSS3 + Vanilla JS** technology stack while adding flexible CSV ingestion, traditional VADER/lexicon and neural embedding baselines, Aspect-Based Sentiment Analysis (ABSA), NMF complaint/topic extraction, Generative AI summarization, a hybrid-retrieval RAG chatbot, supervised & GenAI evaluation frameworks, and a Prompt Engineering Experimentation Lab inside an 8-tab responsive analytics dashboard.
+Originally developed as a Multi-Domain Product Feedback Sentiment Classifier (FastAPI + HTML5/CSS3/Vanilla JS + TF-IDF + Logistic Regression trained across 31 Amazon product categories), this project has been upgraded into a modular **AI-Powered Product Review Analytics & Intelligent Insights System**. It preserves the **FastAPI + HTML5 + CSS3 + Vanilla JS** technology stack while delivering a two-stage user flow: a dark aurora-styled **ReviewPulse Landing Page** that transitions smoothly into a streamlined **6-Tab Analytics Workspace** featuring CSV ingestion, multi-model sentiment classification, Aspect-Based Sentiment Analysis (ABSA), NMF complaint/topic extraction, an 8-section Generative AI executive report, and a hybrid-retrieval RAG chatbot.
 
 ---
 
@@ -28,12 +28,12 @@ E-commerce teams and product analysts receive thousands of unstructured reviews 
 
 ## 3. Objectives
 
-- Ingest arbitrary product review CSV files with automatic column detection, manual mapping, deduplication, and preprocessing audit logs.
-- Classify sentiment (**Positive**, **Negative**, **Neutral**) using an out-of-domain verification gate, calibrated classical ML (`predict_proba`), lexicon baselines, and local neural embeddings without misrepresenting heuristic scores as probabilities.
+- Guide users from a clean **Landing Page** directly into an interactive analytics workflow with minimal UI clutter and responsive hover/motion feedback.
+- Ingest product review CSV files (built-in samples or custom uploads) with automatic column detection, deduplication, and preprocessing audit logs.
+- Classify sentiment (**Positive**, **Negative**, **Neutral**) using an out-of-domain verification gate, calibrated classical ML (`predict_proba`), lexicon baselines, hybrid fusion, and optional local neural embeddings without misrepresenting heuristic scores as probabilities.
 - Extract granular and canonical **Aspect-Based Sentiment** across 10 key product dimensions.
 - Discover recurring **Customer Complaints** and latent topics using taxonomy extraction, n-grams, and Non-negative Matrix Factorization (NMF).
-- Generate strictly grounded **7-Section Executive AI Summaries** and **RAG Chatbot Answers** backed by verbatim `[REV-xxxxx]` citations, with transparent local NLP fallbacks when no external LLM API key is set.
-- Benchmark models and prompt strategies rigorously using real labeled datasets, confusion matrices, inference latency, and a 6-dimension GenAI evaluation rubric.
+- Generate strictly grounded **8-Section Executive AI Reports** and **RAG Chatbot Answers** backed by verbatim `[REV-xxxxx]` citations, with transparent local NLP fallbacks when no external LLM API key is set.
 
 ---
 
@@ -41,15 +41,14 @@ E-commerce teams and product analysts receive thousands of unstructured reviews 
 
 | Area | Capabilities |
 |---|---|
-| **Data Ingestion & Preprocessing** | CSV upload/sample selector, auto column detection + manual mapper, NaN removal, normalized deduplication, context-preserving text cleaning, date/rating normalization, dataset stats, tracked preprocessing log. |
-| **Multi-Model Sentiment Analysis** | Domain validation gate, Multi-Domain TF-IDF (1–3 n-gram) + Logistic Regression (`predict_proba`), VADER/Lexicon baseline (compound polarity score), `all-MiniLM-L6-v2` neural embedding classifier, temporal trends, single-review side-by-side inspector. |
-| **Aspect-Based Sentiment (ABSA)** | Clause-level parsing across 10 aspects (`Product quality`, `Price/value`, `Battery`, `Design`, `Performance`, `Delivery`, `Customer service`, `Durability`, `Connectivity`, `Packaging`) + granular sub-aspects (`Camera`, `Heating`, `Display`, etc.) + optional LLM ABSA. |
-| **Complaint & Topic Extraction** | Complaint phrase taxonomy, priority/severity scoring, critical n-grams, TF-IDF + NMF topic clustering, complaint timeline, optional LLM structured extraction. |
-| **Generative AI Summarization** | 7-section executive report (`Overall Summary`, `Positive Feedback`, `Negative Feedback`, `Frequently Mentioned Issues`, `Product Strengths`, `Suggested Improvements`, `Overall Customer Satisfaction`) via versioned prompt templates with deterministic grounded fallback. |
-| **RAG Review Chatbot** | Word-window review chunking, `all-MiniLM-L6-v2` dense embeddings, FAISS / NumPy cosine vector store, hybrid dense + lexical retrieval, relevance threshold guardrail, separated *Retrieved Evidence* and *Generated Interpretation*. |
-| **Supervised Model Evaluation** | Live benchmark comparing Lexicon/VADER, TF-IDF + Logistic Regression, Multinomial Naive Bayes (CV), and MiniLM Neural Embeddings (CV) with Accuracy, Precision, Recall, Macro/Weighted F1, Confusion Matrix, and Latency (refuses to fabricate metrics if labels are absent). |
-| **GenAI Eval & Prompt Lab** | 6-dimension rubric (`Relevance`, `Factual Consistency`, `Evidence Coverage`, `Hallucination Risk`, `Completeness`, `Answer Quality`), automated consistency/citation checks, optional LLM-as-a-Judge (labeled non-ground-truth), manual review logging, and 5-strategy Prompt Comparison Lab. |
-| **Web Interface & API** | Decoupled 8-tab **HTML5/CSS3/Vanilla JS Analytics Dashboard** served over **FastAPI REST API** (`app/main.py`, `app/templates/index.html`, `app/static/`) with preserved `/api/predict/single` and `/api/predict/batch` endpoints. |
+| **Landing Page & Workspace Flow** | Dark aurora **ReviewPulse** landing page (`Home`, `Preview`, `Capabilities`, `Get Started`) with an interactive floating dashboard preview that transitions smoothly into the 6-tab analytics studio and auto-loads sample analytics. |
+| **Data Ingestion & Preprocessing** | Sample dataset picker or CSV upload, sample row limit selector, automatic column detection, NaN removal, normalized deduplication, context-preserving text cleaning, date/rating normalization, dataset stats, and collapsible preprocessing audit log. |
+| **Multi-Model Sentiment Analysis** | Domain validation gate, Multi-Domain TF-IDF (1–3 n-gram) + Logistic Regression (`predict_proba`), VADER/Lexicon baseline (compound polarity score), calibrated ML + Lexicon hybrid verdict, `all-MiniLM-L6-v2` neural support on single-review inspection, temporal flow chart, and rating-aligned review table. |
+| **Aspect-Based Sentiment (ABSA)** | Clause-level parsing across 10 canonical aspects (`Product quality`, `Price/value`, `Battery`, `Design`, `Performance`, `Delivery`, `Customer service`, `Durability`, `Connectivity`, `Packaging`) + granular sub-aspects + live single-review ABSA extractor. |
+| **Complaint & Topic Extraction** | Complaint phrase taxonomy, priority/severity scoring (`High`, `Medium`, `Low`), critical n-grams, and TF-IDF + NMF topic clustering. |
+| **Generative AI Summarization** | Single unified **8-Section Executive Report** (`Executive Summary`, `Overall Customer Sentiment`, `Customer Appreciation and Product Strengths`, `Customer Dissatisfaction and Product Weaknesses`, `Recurring Customer Complaints`, `Aspect-Based Analysis`, `Business Recommendations`, `Final Conclusion`) with standalone HTML export. |
+| **RAG Review Chatbot** | Word-window review chunking, dense embeddings (`all-MiniLM-L6-v2` or TF-IDF/SVD fallback), FAISS / NumPy cosine vector store, hybrid dense + lexical retrieval, relevance threshold guardrail, and separated answer + collapsible verbatim `[REV-xxxxx]` evidence cards. |
+| **Web Interface & API** | Decoupled landing page + 6-tab **HTML5/CSS3/Vanilla JS Analytics Dashboard** served over **FastAPI REST API** (`app/main.py`, `app/templates/index.html`, `app/static/`) with preserved `/api/predict/single` and `/api/predict/batch` endpoints. |
 
 ---
 
@@ -57,10 +56,10 @@ E-commerce teams and product analysts receive thousands of unstructured reviews 
 
 - **Language & Core Data**: Python 3.10+, Pandas, NumPy, Joblib
 - **Traditional & Statistical NLP**: NLTK, Scikit-Learn (`TfidfVectorizer`, `LogisticRegression`, `MultinomialNB`, `NMF`), Regex Valence/Negation Lexicon
-- **Deep Learning & Embeddings**: PyTorch, HuggingFace Transformers (`sentence-transformers/all-MiniLM-L6-v2` running offline on CPU)
+- **Deep Learning & Embeddings**: PyTorch, HuggingFace Transformers (`sentence-transformers/all-MiniLM-L6-v2` on CPU, with automatic TF-IDF/SVD dense fallback if `transformers` is absent)
 - **Vector Retrieval**: FAISS (`IndexFlatIP`, optional) / NumPy Exact L2-Normalized Cosine Index + TF-IDF Hybrid Scoring
 - **Generative AI Providers**: Provider-agnostic REST client (`requests`) supporting **Google Gemini**, **Groq**, **OpenAI-compatible APIs**, **Local Ollama**, and **Local Extractive NLP Fallback**
-- **Backend & Frontend UI**: FastAPI, Uvicorn, HTML5, CSS3, Vanilla JavaScript, Zero-Dependency SVG/CSS Charts, Matplotlib, Seaborn
+- **Backend & Frontend UI**: FastAPI, Uvicorn, HTML5, CSS3 (Dark Glassmorphism, Aurora Gradient Orbs, Keyframe & Hover Animations), Vanilla JavaScript, Zero-Dependency SVG/CSS Charts, Matplotlib & Seaborn (for offline training/report artifacts)
 - **Testing & Config**: Pytest, `python-dotenv`, FastAPI `TestClient`
 
 ---
@@ -69,58 +68,54 @@ E-commerce teams and product analysts receive thousands of unstructured reviews 
 
 ```mermaid
 flowchart TD
-    A["CSV Upload / Built-in Dataset"] --> B["Data Ingestion & Preprocessing<br/>(src/data_ingestion.py)"]
-    B --> C["Domain Validation & Multi-Model Sentiment<br/>(src/domain_validation.py, src/prediction.py, src/sentiment_engine.py)"]
-    B --> D["Clause-Level ABSA<br/>(src/aspect_analysis.py)"]
-    B --> E["Complaint & NMF Topic Extraction<br/>(src/complaint_extraction.py)"]
-    B --> F["Chunking + MiniLM Embeddings + Vector Store<br/>(src/embeddings.py, src/vector_store.py)"]
+    L["ReviewPulse Landing Page<br/>(Hero + Interactive Preview)"] -->|"Enter Studio"| A["Sample Selector / CSV Upload<br/>(src/data_ingestion.py)"]
+    A --> B["Domain Validation & Multi-Model Sentiment<br/>(src/domain_validation.py, src/prediction.py, src/sentiment_engine.py)"]
+    A --> C["Clause-Level ABSA<br/>(src/aspect_analysis.py)"]
+    A --> D["Complaint & NMF Topic Extraction<br/>(src/complaint_extraction.py)"]
+    A --> E["Chunking + Embeddings + Vector Store<br/>(src/embeddings.py, src/vector_store.py)"]
 
-    C & D & E --> G["Modular Prompts & Summarization<br/>(prompts/*.txt, src/summarization.py, src/llm_client.py)"]
-    F --> H["Hybrid RAG Chatbot + Grounding Guardrail<br/>(src/rag_pipeline.py)"]
+    B & C & D --> F["8-Section Executive Report<br/>(prompts/summary_prompt_v3_evidence.txt, src/summarization.py, src/llm_client.py)"]
+    E --> G["Hybrid RAG Chatbot + Grounding Guardrail<br/>(src/rag_pipeline.py)"]
 
-    C --> I["Supervised Model Evaluation<br/>(src/evaluation.py)"]
-    G & H --> J["GenAI Rubric Eval & Prompt Lab<br/>(src/genai_evaluation.py, src/prompt_experiments.py)"]
-
-    C & D & E & G & H & I & J --> K["FastAPI REST Backend (app/main.py)<br/>& 8-Tab HTML5/CSS3/JS Dashboard"]
+    B & C & D & F & G --> H["FastAPI REST Backend (app/main.py)<br/>& 6-Tab Dark Analytics Dashboard"]
 ```
 
 ### Project Directory Layout
 
 ```text
-NLP project/
+AI-powered-Product-Review-analytics/
 ├── .env.example                     # Environment variable template (no hardcoded secrets)
 ├── requirements.txt
 ├── README.md
-├── NLP_CONCEPTS_TO_KNOW.txt         # Viva & technical interview concept reference
-├── PROJECT_EXECUTION_LOG.txt        # Chronological engineering & evaluation log
+├── amazon_reviews.csv               # Built-in 4,915-row dated Amazon product review sample
 │
 ├── app/
-│   ├── main.py                      # FastAPI REST API serving all analytics & preserved inference endpoints
+│   ├── main.py                      # FastAPI REST API serving landing/dashboard UI & inference endpoints
 │   ├── session_store.py             # Thread-safe workspace state & JSON-safe Pandas serialization
-│   ├── templates/index.html         # 8-tab responsive HTML5 analytics dashboard shell
+│   ├── templates/index.html         # Landing page + 6-tab responsive HTML5 analytics workspace
 │   └── static/
-│       ├── styles.css               # Modern sidebar layout, KPI cards, charts & mobile styles
-│       └── app.js                   # Vanilla JS API client, SVG charts & interactive tab logic
+│       ├── styles.css               # Dark NovaPulse glassmorphic theme, aurora waves & hover animations
+│       └── app.js                   # Landing-to-workspace flow, API client, dark SVG charts & UI logic
 │
 ├── src/
-│   ├── data_ingestion.py            # CSV loading, column detection/mapping, deduplication, audit log
+│   ├── data_ingestion.py            # CSV loading, column detection, deduplication, audit log
 │   ├── preprocessing.py             # Negation-preserving tokenization, stopword filter, lemmatization
 │   ├── domain_validation.py         # Product-feedback scope gate (filters health/weather/trivia)
 │   ├── prediction.py                # SentimentPredictor (aligned raw vs lemmatized feature modes)
-│   ├── sentiment_engine.py          # Multi-model sentiment (LogReg, VADER/Lexicon, MiniLM) & trends
+│   ├── sentiment_engine.py          # Multi-model sentiment (LogReg, Lexicon, Hybrid, MiniLM) & trends
 │   ├── aspect_analysis.py           # 10-aspect ABSA with clause splitting + optional LLM ABSA
 │   ├── complaint_extraction.py      # Complaint taxonomy, priority scoring, critical n-grams, NMF topics
-│   ├── embeddings.py                # Local all-MiniLM-L6-v2 embedder + TF-IDF/SVD fallback
+│   ├── embeddings.py                # Local all-MiniLM-L6-v2 embedder + TF-IDF/SVD dense fallback
 │   ├── vector_store.py              # FAISS IndexFlatIP / NumPy cosine store with persistence
 │   ├── rag_pipeline.py              # Hybrid retrieval, relevance threshold guardrail, grounded Q&A
 │   ├── llm_client.py                # Gemini / Groq / OpenAI / Ollama REST client + fallback
-│   ├── summarization.py             # 7-section grounded executive insight generator
-│   ├── evaluation.py                # Multi-model supervised benchmarking & confusion matrices
-│   ├── genai_evaluation.py          # 6-dimension GenAI rubric, heuristic checks, LLM judge, history
-│   ├── prompt_experiments.py        # 5-strategy prompt comparison workbench
+│   ├── summarization.py             # 8-section grounded executive insight generator
+│   ├── evaluation.py                # Offline supervised model benchmarking & confusion matrices
+│   ├── genai_evaluation.py          # GenAI rubric checks & optional LLM judge
+│   ├── prompt_experiments.py        # Offline prompt strategy comparison module
 │   └── ...                          # Original multi-domain training & audit scripts (preserved)
 │
-├── prompts/                         # Versioned prompt templates (v1, v2, v3, role, few-shot, RAG, ABSA, judge)
+├── prompts/                         # Prompt templates (summary v1–v3, role, few-shot, RAG, ABSA, judge)
 ├── utils/
 │   ├── config.py
 │   └── helpers.py
@@ -136,7 +131,7 @@ NLP project/
 
 ```bash
 # 1. Clone or open the repository
-cd "NLP project"
+cd "AI-powered-Product-Review-analytics"
 
 # 2. (Recommended) Create and activate a virtual environment
 python -m venv .venv
@@ -153,7 +148,7 @@ pip install -r requirements.txt
 
 ## 8. Environment Configuration
 
-All API keys are optional. Without any key, the system runs fully locally using pre-trained Scikit-Learn models, built-in lexicon baselines, local `all-MiniLM-L6-v2` embeddings, and clearly labeled deterministic extractive NLP fallbacks.
+All API keys are optional. Without any key, the system runs fully locally using pre-trained Scikit-Learn models, built-in lexicon baselines, local embeddings (with automatic TF-IDF/SVD fallback when `transformers` is omitted), and clearly labeled deterministic extractive NLP fallbacks.
 
 ```bash
 copy .env.example .env   # Windows (or `cp .env.example .env` on Linux/macOS)
@@ -172,18 +167,18 @@ Never commit `.env` or hardcode secrets in source files.
 
 ## 9. How to Run the Project
 
-### Option A: Launch the Full 8-Tab Analytics Dashboard & FastAPI REST Server
+### Option A: Launch the Landing Page, 6-Tab Analytics Dashboard & FastAPI Server
 
 ```bash
 python app/main.py
-# Or: uvicorn app.main:app --reload
+# Or: uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
 Open **http://127.0.0.1:8000** in your browser. Interactive Swagger API docs are also available at **http://127.0.0.1:8000/docs**.
 
 Key REST endpoints:
 - Core & Preserved Inference: `GET /`, `GET /api/health`, `POST /api/predict/single`, `POST /api/predict/batch`, `GET /api/download/{filename}`
-- Analytics Dashboard APIs: `GET /api/datasets/samples`, `POST /api/dataset/inspect`, `POST /api/dataset/analyze`, `POST /api/absa/single`, `POST /api/complaints/llm`, `POST /api/insights/summarize`, `POST /api/insights/judge`, `POST /api/insights/manual-eval`, `POST /api/rag/ask`, `POST /api/evaluate/models`, `POST /api/experiments/prompts`, `GET /api/experiments/history`
+- Analytics Dashboard APIs: `GET /api/datasets/samples`, `POST /api/dataset/inspect`, `POST /api/dataset/analyze`, `POST /api/absa/single`, `POST /api/insights/summarize`, `POST /api/insights/judge`, `POST /api/rag/warmup`, `POST /api/rag/ask`
 
 ### Option B: Run Automated Tests & Parity Verification
 
@@ -202,7 +197,7 @@ python src/run_pipeline.py
 
 ## 10. Dataset Format
 
-The ingestion engine automatically detects common column names and provides manual dropdown overrides in the sidebar:
+The ingestion engine automatically detects common column names:
 
 - **Required**: Review text column (`review_body`, `reviewText`, `review_text`, `text`, `review`, `comment`, `feedback`).
 - **Optional metadata**:
@@ -217,18 +212,18 @@ Included sample datasets: `amazon_reviews.csv` (4,915 dated SanDisk reviews), `d
 
 ---
 
-## 11. Dashboard Pages (Screenshots / UI Guide)
+## 11. Dashboard Pages (User Flow & UI Guide)
 
-Open **http://127.0.0.1:8000** to explore the 8 sidebar-navigated views:
+Open **http://127.0.0.1:8000** to follow the two-stage flow:
 
-1. **Overview**: KPI cards (Total Reviews, Average Rating, Positive/Negative/Neutral %), Aspect & Complaint snapshots, Preprocessing Audit Log, and Dataset Preview.
-2. **Sentiment Analysis**: Sentiment distribution SVG chart, Sentiment by Star Rating, Monthly Sentiment Trends, Single-Review Multi-Model Inspector, and filterable Review Table.
-3. **Aspect Analysis**: 10-aspect stacked sentiment breakdown, Most Appreciated vs Most Criticized features, granular sub-aspects (`Camera`, `Heating`, `Display`), and live ABSA tester.
-4. **Customer Complaints**: Priority-ranked complaint bars, critical n-grams, NMF latent topics, and optional LLM structured extraction.
-5. **AI Insights**: 7-section structured report with prompt version selector, source evidence context, automated grounding scorecard, optional LLM-as-a-Judge, and manual evaluation logger.
-6. **Ask Your Reviews**: Hybrid-retrieval RAG chatbot displaying generated answers separately from verbatim retrieved `[REV-xxxxx]` review cards and similarity scores.
-7. **Model Evaluation**: Live multi-model benchmark table, interactive confusion matrices & per-class metrics, and the pre-computed 29,904-review multi-domain test report.
-8. **Prompt Experiments**: Side-by-side comparison across 5 prompt strategies with rendered prompts, rubric scores, and persistent experiment history.
+- **Landing Page (`ReviewPulse`)**: Minimal dark aurora hero, interactive glowing dashboard preview, and 3 capability cards. Clicking **Get Started**, **Start Analyzing**, or the preview enters the live workspace and runs initial dataset analysis automatically.
+- **Analytics Workspace (6 Sidebar Tabs)**:
+  1. **Overview**: KPI cards (Total Reviews, Average Rating, Positive/Negative/Neutral %), Top Product Aspects, Top Complaints, and collapsible Preprocessing Audit Log.
+  2. **Sentiment Analysis**: Sentiment distribution SVG chart, Sentiment by Star Rating, Sentiment Flow Over Time area chart, Single Review Inspector, and filterable Review Sentiment Table.
+  3. **Aspect Analysis**: 10-aspect stacked sentiment breakdown, Most Appreciated vs Most Criticized features, Aspect Statistics table, and Live Aspect Extractor.
+  4. **Customer Complaints**: Priority-ranked complaint bars and recurring complaint summary table.
+  5. **AI Insights**: Unified **8-section** evidence-grounded Executive Report with standalone HTML report download (`Download Report`).
+  6. **Ask Your Reviews**: Hybrid-retrieval RAG chatbot displaying generated answers separately from collapsible verbatim `[REV-xxxxx]` supporting review cards and similarity scores.
 
 *(Add PNG captures of your browser session into `outputs/screenshots/` if presenting on GitHub.)*
 
@@ -241,12 +236,11 @@ Open **http://127.0.0.1:8000** to explore the 8 sidebar-navigated views:
 | Domain Validation & Text Cleaning | **Traditional NLP** | Regex patterns, HTML/URL stripping, contraction expansion, negation-preserving stopwords (`src/domain_validation.py`, `src/preprocessing.py`). |
 | Lexicon Baseline | **Traditional NLP** | VADER / built-in valence lexicon with negation window & contrastive conjunction (`but`) weighting (`LexiconSentimentAnalyzer`). |
 | Primary Multi-Domain Sentiment | **Supervised Classical ML** | `TfidfVectorizer(ngram_range=(1,3), min_df=2, max_features=50000)` + `LogisticRegression(class_weight='balanced')` trained on 169,455 train+val rows (`src/model_training.py`, `src/prediction.py`). |
-| Comparison ML Baseline | **Supervised Classical ML** | K-fold cross-validated `MultinomialNB` on uploaded labeled data (`src/evaluation.py`). |
 | Aspect Sentiment (ABSA) | **Traditional NLP + Optional LLM** | Contrastive clause splitting + 10-aspect / sub-aspect lexicons + clause polarity cues, with optional LLM JSON extraction (`src/aspect_analysis.py`). |
 | Complaint & Topic Modeling | **Traditional NLP + Unsupervised ML** | Regex complaint taxonomy + TF-IDF n-grams + Non-negative Matrix Factorization (`NMF`) (`src/complaint_extraction.py`). |
-| Neural Embeddings & Classifier | **Transformers / Neural** | Local `sentence-transformers/all-MiniLM-L6-v2` (384-d mean-pooled L2-normalized embeddings via PyTorch/Transformers) + K-fold Logistic Regression head (`src/embeddings.py`, `src/sentiment_engine.py`). |
-| RAG Chatbot | **RAG + Vector DB + LLM / Fallback** | Overlapping word chunks -> `all-MiniLM-L6-v2` -> FAISS / NumPy cosine store -> Hybrid retrieval (75% dense + 25% TF-IDF) -> threshold check -> Gemini/Groq/OpenAI/Ollama or grounded extractive fallback (`src/rag_pipeline.py`). |
-| Executive Summarization & Prompt Lab | **Generative AI + Prompt Engineering** | Versioned prompt templates (`prompts/*.txt`), strict evidence grounding, deterministic fallback (`src/summarization.py`, `src/prompt_experiments.py`). |
+| Neural Embeddings & Fallback | **Transformers / Fallback** | Local `sentence-transformers/all-MiniLM-L6-v2` (384-d mean-pooled L2-normalized embeddings via PyTorch/Transformers) with automatic TF-IDF/SVD dense fallback (`src/embeddings.py`, `src/sentiment_engine.py`). |
+| RAG Chatbot | **RAG + Vector DB + LLM / Fallback** | Overlapping word chunks -> dense embeddings -> FAISS / NumPy cosine store -> Hybrid retrieval (75% dense + 25% TF-IDF) -> threshold check -> Gemini/Groq/OpenAI/Ollama or grounded extractive fallback (`src/rag_pipeline.py`). |
+| Executive Summarization | **Generative AI + Prompt Engineering** | Evidence-grounded `v3_evidence` template (`prompts/summary_prompt_v3_evidence.txt`) producing an 8-section report with deterministic local fallback (`src/summarization.py`). |
 
 ---
 
@@ -259,9 +253,9 @@ Open **http://127.0.0.1:8000** to explore the 8 sidebar-navigated views:
   - **Per-Class F1**: Negative `0.8081`, Neutral `0.5338` *(13x gain over `0.0408`)*, Positive `0.8610`
 - Evaluated on the **135-example 0%-overlap multi-domain manual benchmark** (`data/unseen_multidomain_test.csv`): `68.15%` Accuracy, `0.6372` Macro F1.
 
-### Live Benchmark & GenAI Evaluation Methodology
+### Programmatic & GenAI Evaluation Modules (`pytest` Verified)
 - **Supervised Model Evaluation (`src/evaluation.py`)**: Refuses to fabricate metrics if ground-truth labels are absent; distinguishes star-rating-derived proxy labels from explicit human annotations.
-- **GenAI Evaluation (`src/genai_evaluation.py`)**: Scores outputs on a 1–5 scale across Relevance, Factual Consistency, Evidence Coverage, Hallucination Risk, Completeness, and Answer Quality using deterministic citation/number verification, optional automated LLM-as-a-Judge (explicitly marked *NOT Ground Truth*), and manual human review logging.
+- **GenAI Evaluation (`src/genai_evaluation.py`)**: Scores outputs on a 1–5 scale across Relevance, Factual Consistency, Evidence Coverage, Hallucination Risk, Completeness, and Answer Quality using deterministic citation/number verification and optional LLM-as-a-Judge (`POST /api/insights/judge`, explicitly marked *NOT Ground Truth*).
 
 ---
 
@@ -271,7 +265,7 @@ Open **http://127.0.0.1:8000** to explore the 8 sidebar-navigated views:
 2. **Bag-of-N-Grams Boundaries**: Static TF-IDF classifiers struggle with sarcasm, subtle double negatives, or long-range discourse compared to fine-tuned cross-encoders.
 3. **Rule-Based ABSA Scope**: Clause-based ABSA relies on curated domain lexicons; implicit product mentions without keywords require an external LLM for open-vocabulary recall.
 4. **LLM Availability & Latency**: External LLM features depend on user-supplied API keys or a running Ollama instance; offline environments rely on the transparent extractive NLP fallback.
-5. **RAG Index Cap**: Default interactive indexing caps at 1,500 stratified reviews to preserve responsive CPU latency on large CSV uploads.
+5. **RAG Index Cap**: Default interactive indexing caps at 800 stratified reviews in `app/main.py` to preserve responsive CPU latency on large CSV uploads.
 
 ---
 

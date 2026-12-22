@@ -3,23 +3,206 @@
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AI Product Review Analytics & Intelligent Insights</title>
+    <title>ReviewPulse — AI-Powered Product Review Analytics</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/static/styles.css?v=20261216" />
 </head>
 <body>
-    <div class="app-shell">
+    <!-- Ambient Aurora Background -->
+    <div class="aurora-bg" aria-hidden="true">
+        <div class="aurora-orb aurora-orb-1"></div>
+        <div class="aurora-orb aurora-orb-2"></div>
+        <div class="aurora-orb aurora-orb-3"></div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- STAGE 1: LANDING PAGE (NOVA-STYLE HERO + GLOWING DASHBOARD PREVIEW)   -->
+    <!-- ===================================================================== -->
+    <div id="landing-view" class="landing-view">
+        <header class="landing-nav">
+            <a href="#top" class="brand-lockup" onclick="returnToLanding(); return false;">
+                <span class="pulse-mark" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span>
+                </span>
+                <span class="brand-name">ReviewPulse</span>
+            </a>
+
+            <nav class="landing-links" aria-label="Landing Navigation">
+                <a href="#hero" class="landing-link active">Home</a>
+                <a href="#preview" class="landing-link">Preview</a>
+                <a href="#capabilities" class="landing-link">Capabilities</a>
+            </nav>
+
+            <button class="btn-glow btn-nav-cta" onclick="enterWorkspace('overview')">
+                <span>Get Started</span>
+            </button>
+        </header>
+
+        <main id="hero" class="landing-hero">
+            <div class="hero-pill">
+                <span class="pill-star">★</span>
+                <span>AI-POWERED REVIEW INTELLIGENCE</span>
+            </div>
+
+            <h1 class="hero-title">
+                Empower Your Product with<br />
+                <span class="gradient-text">Intelligent Insights</span>
+            </h1>
+
+            <p class="hero-subtitle">
+                ReviewPulse transforms raw customer feedback into sentiment clarity, aspect diagnostics, and grounded AI answers — in one sleek workspace.
+            </p>
+
+            <div class="hero-actions">
+                <button class="btn-glow btn-hero-cta" onclick="enterWorkspace('overview')">
+                    <span>Start Analyzing</span>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+                </button>
+            </div>
+
+            <!-- Glowing Floating Dashboard Mockup -->
+            <section id="preview" class="hero-preview-wrap" aria-label="Interactive Dashboard Preview">
+                <div class="preview-halo" aria-hidden="true"></div>
+                <div class="hero-preview-frame" id="hero-preview-card" onclick="enterWorkspace('overview')" role="button" tabindex="0" onkeydown="if(event.key==='Enter'||event.key===' ')enterWorkspace('overview')">
+                    <div class="preview-topbar">
+                        <div class="preview-brand">
+                            <span class="pulse-mark pulse-mark-sm" aria-hidden="true">
+                                <span></span><span></span><span></span><span></span>
+                            </span>
+                            <span>ReviewPulse</span>
+                        </div>
+                        <div class="preview-breadcrumb">Workspace / Analytics</div>
+                        <div class="preview-search-pill">Search reviews...</div>
+                    </div>
+
+                    <div class="preview-body">
+                        <aside class="preview-sidebar">
+                            <div class="preview-menu-label">MENU</div>
+                            <div class="preview-nav-item active">Overview</div>
+                            <div class="preview-nav-item">Sentiment</div>
+                            <div class="preview-nav-item">Aspects</div>
+                            <div class="preview-nav-item">Complaints</div>
+                            <div class="preview-nav-item">AI Insights</div>
+                            <div class="preview-nav-item">Ask Reviews</div>
+                        </aside>
+
+                        <div class="preview-main">
+                            <div class="preview-greeting">
+                                <div>
+                                    <h3>Product Review Studio</h3>
+                                    <p>Real-time sentiment, aspect breakdown, and complaint velocity</p>
+                                </div>
+                                <span class="preview-live-badge"><span class="live-dot"></span> Live Engine</span>
+                            </div>
+
+                            <div class="preview-kpis">
+                                <div class="preview-kpi preview-kpi-highlight">
+                                    <span>Positive Sentiment</span>
+                                    <strong>78.4%</strong>
+                                    <small>+12.2% vs baseline</small>
+                                </div>
+                                <div class="preview-kpi">
+                                    <span>Reviews Analyzed</span>
+                                    <strong>4,915</strong>
+                                    <small>100% deduplicated</small>
+                                </div>
+                                <div class="preview-kpi">
+                                    <span>Average Rating</span>
+                                    <strong>4.58 ★</strong>
+                                    <small>Across verified buyers</small>
+                                </div>
+                                <div class="preview-kpi">
+                                    <span>Top Aspect</span>
+                                    <strong>Quality</strong>
+                                    <small>89% positive</small>
+                                </div>
+                            </div>
+
+                            <div class="preview-charts-row">
+                                <div class="preview-chart-card">
+                                    <div class="preview-card-title">Sentiment Flow</div>
+                                    <svg viewBox="0 0 420 130" class="preview-svg-wave" preserveAspectRatio="none">
+                                        <defs>
+                                            <linearGradient id="previewAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                                                <stop offset="0%" stop-color="#06B6D4" stop-opacity="0.48"/>
+                                                <stop offset="100%" stop-color="#06B6D4" stop-opacity="0.0"/>
+                                            </linearGradient>
+                                        </defs>
+                                        <path d="M0,100 C45,92 70,58 115,66 C160,74 195,28 245,42 C295,56 335,20 420,16 L420,130 L0,130 Z" fill="url(#previewAreaGrad)"/>
+                                        <path d="M0,100 C45,92 70,58 115,66 C160,74 195,28 245,42 C295,56 335,20 420,16" fill="none" stroke="#22D3EE" stroke-width="2.5"/>
+                                        <path d="M0,112 C60,106 105,88 155,95 C210,102 260,78 320,86 C365,92 395,72 420,76" fill="none" stroke="#F59E0B" stroke-width="1.8" stroke-dasharray="4 4"/>
+                                    </svg>
+                                </div>
+
+                                <div class="preview-donut-card">
+                                    <div class="preview-card-title">Sentiment Split</div>
+                                    <div class="preview-donut-ring">
+                                        <span>78%</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <aside class="preview-chat">
+                            <div class="preview-chat-hdr">AI Review Assistant</div>
+                            <div class="preview-bubble bot">Ready to inspect your product reviews.</div>
+                            <div class="preview-bubble user">What do customers complain about most?</div>
+                            <div class="preview-bubble bot">Top friction is thermal throttling and battery drain [REV-00142].</div>
+                        </aside>
+                    </div>
+
+                    <div class="preview-hover-overlay">
+                        <span class="btn-glow">Enter Analytics Studio →</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Minimal 3-Pillar Capabilities -->
+            <section id="capabilities" class="landing-features">
+                <div class="feature-card" onclick="enterWorkspace('sentiment')">
+                    <div class="feature-icon">⚡</div>
+                    <h3>Multi-Model Sentiment</h3>
+                    <p>Calibrated ML &amp; lexicon polarity with star-rating alignment.</p>
+                </div>
+                <div class="feature-card" onclick="enterWorkspace('aspects')">
+                    <div class="feature-icon">◈</div>
+                    <h3>Aspect &amp; Complaint Radar</h3>
+                    <p>Pinpoints praised features and severity-ranked defects instantly.</p>
+                </div>
+                <div class="feature-card" onclick="enterWorkspace('rag')">
+                    <div class="feature-icon">✦</div>
+                    <h3>Grounded AI &amp; RAG Chat</h3>
+                    <p>Executive reports and Q&amp;A backed by verbatim review citations.</p>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- STAGE 2: REAL ANALYTICS WORKSPACE (DARK NOVA THEME)                   -->
+    <!-- ===================================================================== -->
+    <div id="workspace-view" class="app-shell hidden">
         <!-- Mobile Header -->
         <div class="mobile-header">
             <button id="mobile-menu-btn" class="icon-btn" onclick="toggleSidebar()" aria-label="Toggle Menu">☰</button>
-            <span class="mobile-title">🛍️ Review Analytics AI</span>
+            <span class="mobile-title">ReviewPulse</span>
         </div>
 
         <!-- Sidebar -->
         <aside id="sidebar" class="sidebar">
-            <div class="brand">
-                <div class="brand-title">🛍️ Review Analytics AI</div>
+            <div class="brand-row">
+                <a href="#top" class="brand-lockup" onclick="returnToLanding(); return false;" title="Back to Landing Page">
+                    <span class="pulse-mark pulse-mark-sm" aria-hidden="true">
+                        <span></span><span></span><span></span><span></span>
+                    </span>
+                    <span class="brand-title">ReviewPulse</span>
+                </a>
+                <button class="btn-ghost-sm" onclick="returnToLanding()" title="Home">Home</button>
             </div>
 
+            <div class="sidebar-group-label">MENU</div>
             <nav class="nav-list" aria-label="Dashboard Sections">
                 <button class="nav-item active" data-tab="overview" onclick="switchTab('overview', this)">1. Overview</button>
                 <button class="nav-item" data-tab="sentiment" onclick="switchTab('sentiment', this)">2. Sentiment Analysis</button>
@@ -30,33 +213,33 @@
             </nav>
 
             <div class="sidebar-section">
-                <h3>📂 Dataset Input</h3>
+                <div class="sidebar-group-label">DATASET</div>
                 <div class="radio-row">
-                    <label><input type="radio" name="sourceMode" value="sample" checked onchange="onSourceModeChange()" /> Sample</label>
-                    <label><input type="radio" name="sourceMode" value="upload" onchange="onSourceModeChange()" /> Upload CSV</label>
+                    <label class="radio-pill"><input type="radio" name="sourceMode" value="sample" checked onchange="onSourceModeChange()" /> Sample</label>
+                    <label class="radio-pill"><input type="radio" name="sourceMode" value="upload" onchange="onSourceModeChange()" /> Upload CSV</label>
                 </div>
 
                 <div id="sample-picker-box">
-                    <label class="field-label" for="sample-select">Built-in Dataset</label>
+                    <label class="field-label" for="sample-select">Source</label>
                     <select id="sample-select" class="input-ctrl"></select>
                 </div>
 
                 <div id="upload-picker-box" class="hidden">
-                    <label class="field-label" for="csv-upload">Upload CSV File</label>
+                    <label class="field-label" for="csv-upload">CSV File</label>
                     <input type="file" id="csv-upload" accept=".csv" class="input-ctrl" />
                 </div>
 
-                <label class="field-label" for="max-rows-select">Max Rows to Analyze</label>
+                <label class="field-label" for="max-rows-select">Sample Limit</label>
                 <select id="max-rows-select" class="input-ctrl">
-                    <option value="150">150 rows (Fastest)</option>
-                    <option value="500" selected>500 rows (Recommended)</option>
+                    <option value="150">150 rows</option>
+                    <option value="500" selected>500 rows</option>
                     <option value="1000">1,000 rows</option>
                     <option value="2500">2,500 rows</option>
                     <option value="5000">5,000 rows</option>
                 </select>
 
                 <button id="analyze-btn" class="btn btn-primary btn-full" onclick="runDatasetAnalysis()">
-                    <span>⚡ Analyze Dataset</span>
+                    <span>Analyze Dataset</span>
                 </button>
             </div>
         </aside>
@@ -65,11 +248,11 @@
         <main class="main-content">
             <header class="top-bar">
                 <div>
-                    <h1>AI-Powered Product Review Analytics & Intelligent Insights</h1>
-                    <p id="dataset-meta-bar" class="muted-text">Loading sample dataset...</p>
+                    <h1>AI-Powered Product Review Analytics</h1>
+                    <p id="dataset-meta-bar" class="muted-text">Ready to analyze dataset...</p>
                 </div>
                 <div class="top-actions">
-                    <a id="download-analyzed-btn" class="btn btn-secondary hidden" href="#" download>📥 Download Analyzed CSV</a>
+                    <a id="download-analyzed-btn" class="btn btn-secondary hidden" href="#" download>Export CSV</a>
                 </div>
             </header>
 
@@ -82,7 +265,7 @@
             <!-- TAB 1: OVERVIEW -->
             <section id="tab-overview" class="tab-panel active">
                 <div class="kpi-grid">
-                    <div class="kpi-card"><div class="kpi-label">Total Reviews</div><div id="kpi-total" class="kpi-value">—</div><div id="kpi-raw" class="kpi-sub"></div></div>
+                    <div class="kpi-card kpi-card-accent"><div class="kpi-label">Total Reviews</div><div id="kpi-total" class="kpi-value">—</div><div id="kpi-raw" class="kpi-sub"></div></div>
                     <div class="kpi-card"><div class="kpi-label">Average Rating</div><div id="kpi-rating" class="kpi-value">—</div><div id="kpi-words" class="kpi-sub"></div></div>
                     <div class="kpi-card"><div class="kpi-label">Positive</div><div id="kpi-pos" class="kpi-value text-pos">—</div><div id="kpi-pos-cnt" class="kpi-sub"></div></div>
                     <div class="kpi-card"><div class="kpi-label">Negative</div><div id="kpi-neg" class="kpi-value text-neg">—</div><div id="kpi-neg-cnt" class="kpi-sub"></div></div>
@@ -91,19 +274,19 @@
 
                 <div class="two-col">
                     <div class="card">
-                        <h2>Most Common Product Aspects</h2>
+                        <h2>Top Product Aspects</h2>
                         <div id="overview-aspect-chart" class="chart-box"></div>
                     </div>
                     <div class="card">
-                        <h2>Most Frequent Complaints</h2>
+                        <h2>Top Complaints</h2>
                         <div id="overview-complaint-chart" class="chart-box"></div>
                     </div>
                 </div>
 
                 <div class="card">
-                    <details open>
-                        <summary class="section-summary">🧹 Preprocessing Operations Audit Log</summary>
-                        <div id="preprocessing-log-table" class="table-wrap"></div>
+                    <details>
+                        <summary class="section-summary">Preprocessing Audit Log</summary>
+                        <div id="preprocessing-log-table" class="table-wrap" style="margin-top: 0.75rem;"></div>
                     </details>
                 </div>
             </section>
@@ -122,39 +305,40 @@
                 </div>
 
                 <div class="card">
-                    <h2>Sentiment Volume Over Time</h2>
+                    <h2>Sentiment Flow Over Time</h2>
                     <div id="sentiment-trend-chart" class="chart-box"></div>
                 </div>
 
                 <div class="card">
-                    <h2>🔬 Single Review Multi-Model Inspector</h2>
-                    <div class="sample-chips">
-                        <span class="muted-text">Samples:</span>
-                        <button class="chip" onclick="setSingleSample('The product quality is excellent and battery lasts all day!')">🟢 Positive</button>
-                        <button class="chip" onclick="setSingleSample('The product stopped working after two days and support is terrible.')">🔴 Defective</button>
-                        <button class="chip" onclick="setSingleSample('The package arrived yesterday in standard packaging.')">🟡 Neutral</button>
-                        <button class="chip" onclick="setSingleSample('I am not feeling well')">⚠️ Out-of-Domain</button>
+                    <div class="card-header-row">
+                        <h2>Single Review Inspector</h2>
+                        <div class="sample-chips" style="margin-bottom:0;">
+                            <button class="chip" onclick="setSingleSample('The product quality is excellent and battery lasts all day!')">Positive</button>
+                            <button class="chip" onclick="setSingleSample('The product stopped working after two days and support is terrible.')">Defective</button>
+                            <button class="chip" onclick="setSingleSample('The package arrived yesterday in standard packaging.')">Neutral</button>
+                            <button class="chip" onclick="setSingleSample('I am not feeling well')">Out-of-Domain</button>
+                        </div>
                     </div>
-                    <textarea id="single-review-input" class="textarea-ctrl" placeholder="Type or paste a product review..."></textarea>
+                    <textarea id="single-review-input" class="textarea-ctrl" placeholder="Paste a product review to inspect..."></textarea>
                     <div class="inline-actions">
-                        <button class="btn btn-primary" onclick="analyzeSingleReview()">🚀 Analyze Individual Review</button>
+                        <button class="btn btn-primary" onclick="analyzeSingleReview()">Analyze Review</button>
                     </div>
                     <div id="single-review-output" class="hidden" style="margin-top: 1rem;"></div>
                 </div>
 
                 <div class="card">
                     <div class="card-header-row">
-                        <h2>Review-Level Sentiment Table</h2>
+                        <h2>Review Sentiment Table</h2>
                         <div class="inline-actions">
                             <label id="sentiment-match-wrap" class="checkbox-line hidden" style="margin-top: 0;">
                                 <input type="checkbox" id="sentiment-match-rating" checked onchange="renderReviewsTable()" />
-                                Match Star Rating / Ground Truth
+                                Match Star Rating
                             </label>
-                            <select id="sentiment-filter" class="input-ctrl" style="max-width: 220px;" onchange="renderReviewsTable()">
+                            <select id="sentiment-filter" class="input-ctrl" style="max-width: 190px;" onchange="renderReviewsTable()">
                                 <option value="ALL">All Sentiments</option>
-                                <option value="Positive">Positive Only</option>
-                                <option value="Negative">Negative Only</option>
-                                <option value="Neutral">Neutral Only</option>
+                                <option value="Positive">Positive</option>
+                                <option value="Negative">Negative</option>
+                                <option value="Neutral">Neutral</option>
                             </select>
                         </div>
                     </div>
@@ -166,31 +350,31 @@
             <!-- TAB 3: ASPECT ANALYSIS -->
             <section id="tab-aspects" class="tab-panel">
                 <div class="card">
-                    <h2>Aspect-Based Sentiment Breakdown (10 Canonical Product Aspects)</h2>
+                    <h2>Aspect Sentiment Breakdown</h2>
                     <div id="aspect-main-chart" class="chart-box"></div>
                 </div>
 
                 <div class="two-col">
                     <div class="card">
-                        <h2>🌟 Most Appreciated Features</h2>
+                        <h2>Most Appreciated</h2>
                         <div id="aspect-appreciated-list"></div>
                     </div>
                     <div class="card">
-                        <h2>⚠️ Most Criticized Features</h2>
+                        <h2>Most Criticized</h2>
                         <div id="aspect-criticized-list"></div>
                     </div>
                 </div>
 
                 <div class="card">
-                    <h2>Aspect-Level Statistics</h2>
+                    <h2>Aspect Statistics</h2>
                     <div id="aspect-stats-table" class="table-wrap"></div>
                 </div>
 
                 <div class="card">
-                    <h2>🧪 Interactive Single-Review ABSA Tester</h2>
-                    <input type="text" id="absa-single-input" class="input-ctrl" value="The camera is excellent, but the battery is terrible and the phone heats up." />
-                    <div class="inline-actions" style="margin-top: 0.7rem;">
-                        <button class="btn btn-primary" onclick="runSingleABSA()">Extract Aspects</button>
+                    <h2>Live Aspect Extractor</h2>
+                    <div class="chat-input-row">
+                        <input type="text" id="absa-single-input" class="input-ctrl" value="The camera is excellent, but the battery is terrible and the phone heats up." />
+                        <button class="btn btn-primary" onclick="runSingleABSA()">Extract</button>
                     </div>
                     <div id="absa-single-output" style="margin-top: 1rem;"></div>
                 </div>
@@ -199,9 +383,9 @@
             <!-- TAB 4: CUSTOMER COMPLAINTS -->
             <section id="tab-complaints" class="tab-panel">
                 <div class="card">
-                    <h2>Recurring Customer Complaints & Severity Priority</h2>
+                    <h2>Recurring Complaints &amp; Priority</h2>
                     <div id="complaints-bar-chart" class="chart-box"></div>
-                    <div id="complaints-table" class="table-wrap"></div>
+                    <div id="complaints-table" class="table-wrap" style="margin-top: 1rem;"></div>
                 </div>
             </section>
 
@@ -210,22 +394,21 @@
                 <div class="card insights-hero-card">
                     <div class="insights-hero-top">
                         <div>
-                            <h2 style="margin-bottom: 0.3rem;">Executive AI Insights Report</h2>
-                            <p class="muted-text">Generates a single evidence-grounded 8-section Natural-Language Executive Report strictly from the analyzed customer reviews.</p>
+                            <h2 style="margin-bottom: 0.25rem;">Executive AI Insights</h2>
+                            <p class="muted-text">Evidence-grounded 8-section synthesis from analyzed reviews.</p>
                         </div>
                         <div class="inline-actions">
-                            <span class="insights-mode-badge">📋 Evidence-Grounded Executive Report</span>
-                            <button id="generate-insights-btn" class="btn btn-primary" onclick="generateInsights()">✨ Generate AI Insights</button>
-                            <button id="download-insights-btn" class="btn btn-secondary hidden" onclick="downloadInsightsReport()">📥 Download Report</button>
+                            <button id="generate-insights-btn" class="btn btn-primary" onclick="generateInsights()">Generate AI Insights</button>
+                            <button id="download-insights-btn" class="btn btn-secondary hidden" onclick="downloadInsightsReport()">Download Report</button>
                         </div>
                     </div>
                 </div>
 
                 <div id="insights-markdown" class="insights-report-shell">
                     <div class="insights-empty-state">
-                        <div class="insights-empty-icon">✨</div>
-                        <h3>Ready to generate your Executive Report</h3>
-                        <p class="muted-text">Click <strong>Generate AI Insights</strong> above to synthesize sentiment trends, top product strengths, weaknesses, recurring complaints, aspect performance, and prioritized recommendations.</p>
+                        <div class="insights-empty-icon">✦</div>
+                        <h3>Generate Executive Report</h3>
+                        <p class="muted-text">Click <strong>Generate AI Insights</strong> to synthesize sentiment, strengths, complaints, and action items.</p>
                     </div>
                 </div>
             </section>
@@ -233,22 +416,22 @@
             <!-- TAB 6: ASK YOUR REVIEWS (RAG CHATBOT) -->
             <section id="tab-rag" class="tab-panel">
                 <div class="card">
-                    <h2>Ask Your Reviews — Hybrid RAG Chatbot</h2>
-
-                    <div class="sample-chips" style="margin-top: 0.6rem;">
-                        <button class="chip" onclick="askSampleQuestion('What are customers complaining about most?')">Top complaints?</button>
-                        <button class="chip" onclick="askSampleQuestion('What do customers like the most?')">What customers like?</button>
-                        <button class="chip" onclick="askSampleQuestion('Is battery life a major issue?')">Battery issues?</button>
-                        <button class="chip" onclick="askSampleQuestion('Summarize complaints related to delivery.')">Delivery complaints?</button>
-                        <button class="chip" onclick="askSampleQuestion('What is the capital of France?')">Test Out-of-Scope Refusal</button>
+                    <div class="card-header-row">
+                        <h2>Ask Your Reviews</h2>
+                        <div class="sample-chips" style="margin-bottom:0;">
+                            <button class="chip" onclick="askSampleQuestion('What are customers complaining about most?')">Top complaints</button>
+                            <button class="chip" onclick="askSampleQuestion('What do customers like the most?')">Top praise</button>
+                            <button class="chip" onclick="askSampleQuestion('Is battery life a major issue?')">Battery issues</button>
+                            <button class="chip" onclick="askSampleQuestion('Summarize complaints related to delivery.')">Delivery</button>
+                        </div>
                     </div>
 
                     <div id="chat-history" class="chat-box">
-                        <div class="muted-text">Ask a question below to search your review dataset...</div>
+                        <div class="muted-text">Ask a question to search your review dataset...</div>
                     </div>
 
                     <div class="chat-input-row">
-                        <input type="text" id="rag-question-input" class="input-ctrl" placeholder="Ask a question about your customer reviews..." onkeydown="if(event.key==='Enter') askRagQuestion()" />
+                        <input type="text" id="rag-question-input" class="input-ctrl" placeholder="Ask about your customer reviews..." onkeydown="if(event.key==='Enter') askRagQuestion()" />
                         <button class="btn btn-primary" onclick="askRagQuestion()">Send</button>
                     </div>
                 </div>
