@@ -105,6 +105,67 @@ function toggleSidebar() {
     document.getElementById("sidebar").classList.toggle("open");
 }
 
+function enterWorkspace(targetTab = "overview") {
+    const landing = document.getElementById("landing-view");
+    const workspace = document.getElementById("workspace-view");
+
+    const activateWorkspace = () => {
+        if (landing) {
+            landing.classList.add("hidden");
+            landing.classList.remove("is-leaving");
+        }
+        if (workspace) {
+            workspace.classList.remove("hidden");
+        }
+        const navBtn = document.querySelector(`.nav-item[data-tab="${targetTab}"]`);
+        switchTab(targetTab, navBtn);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        if (!currentAnalysis) {
+            runDatasetAnalysis();
+        }
+    };
+
+    if (landing && !landing.classList.contains("hidden")) {
+        landing.classList.add("is-leaving");
+        setTimeout(activateWorkspace, 240);
+    } else {
+        activateWorkspace();
+    }
+}
+
+function returnToLanding() {
+    const landing = document.getElementById("landing-view");
+    const workspace = document.getElementById("workspace-view");
+    if (workspace) workspace.classList.add("hidden");
+    if (landing) landing.classList.remove("hidden", "is-leaving");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+function initInteractiveHoverEffects() {
+    // Spotlight glow tracking on capability cards
+    document.querySelectorAll(".feature-card").forEach(card => {
+        card.addEventListener("mousemove", (e) => {
+            const rect = card.getBoundingClientRect();
+            card.style.setProperty("--mx", `${e.clientX - rect.left}px`);
+            card.style.setProperty("--my", `${e.clientY - rect.top}px`);
+        });
+    });
+
+    // Subtle 3D perspective tilt on hero dashboard preview
+    const preview = document.getElementById("hero-preview-card");
+    if (preview) {
+        preview.addEventListener("mousemove", (e) => {
+            const rect = preview.getBoundingClientRect();
+            const px = (e.clientX - rect.left) / rect.width - 0.5;
+            const py = (e.clientY - rect.top) / rect.height - 0.5;
+            preview.style.transform = `rotateX(${(-py * 5).toFixed(2)}deg) rotateY(${(px * 6).toFixed(2)}deg) translateY(-6px)`;
+        });
+        preview.addEventListener("mouseleave", () => {
+            preview.style.transform = "";
+        });
+    }
+}
+
 function switchTab(tabId, btnEl) {
     document.querySelectorAll(".nav-item").forEach(b => b.classList.remove("active"));
     document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
@@ -159,8 +220,8 @@ function buildHtmlTable(columns, rows, formatters = {}) {
 // Initialization & Dataset Loading
 // ---------------------------------------------------------------------------
 window.addEventListener("DOMContentLoaded", async () => {
+    initInteractiveHoverEffects();
     await loadBootstrapMetadata();
-    await runDatasetAnalysis();
 });
 
 async function loadBootstrapMetadata() {
@@ -240,10 +301,10 @@ function renderAllDatasetViews(data) {
     const sent = data.sentiment.summary || {};
 
     document.getElementById("dataset-meta-bar").innerHTML =
-        `Active dataset: <strong>${escapeHtml(data.source_name)}</strong> | ` +
-        `Clean reviews: <strong>${data.ingestion.clean_rows}</strong> | ` +
-        `Unique products: <strong>${stats.unique_products || 1}</strong> | ` +
-        `Date range: <strong>${escapeHtml(stats.date_range || "Not available")}</strong>`;
+        `<strong>${escapeHtml(data.source_name)}</strong> • ` +
+        `<strong>${data.ingestion.clean_rows}</strong> reviews • ` +
+        `<strong>${stats.unique_products || 1}</strong> products` +
+        (stats.date_range ? ` • ${escapeHtml(stats.date_range)}` : "");
 
     const dlBtn = document.getElementById("download-analyzed-btn");
     dlBtn.href = `/api/download/${encodeURIComponent(data.download_filename)}`;
@@ -316,14 +377,14 @@ function renderAllDatasetViews(data) {
 }
 
 // ---------------------------------------------------------------------------
-// Pure-SVG & HTML Charts (100% Offline, Responsive)
+// Pure-SVG & HTML Charts (Dark Nova Theme, Responsive)
 // ---------------------------------------------------------------------------
 function renderSentimentDistChart(elId, summary) {
     const el = document.getElementById(elId);
     const items = [
-        { label: "Positive", count: summary.positive_count || 0, pct: summary.positive_pct || 0, color: "#16A34A" },
-        { label: "Neutral", count: summary.neutral_count || 0, pct: summary.neutral_pct || 0, color: "#D97706" },
-        { label: "Negative", count: summary.negative_count || 0, pct: summary.negative_pct || 0, color: "#DC2626" },
+        { label: "Positive", count: summary.positive_count || 0, pct: summary.positive_pct || 0, color: "#22C55E" },
+        { label: "Neutral", count: summary.neutral_count || 0, pct: summary.neutral_pct || 0, color: "#F59E0B" },
+        { label: "Negative", count: summary.negative_count || 0, pct: summary.negative_pct || 0, color: "#F43F5E" },
     ];
     const maxVal = Math.max(1, ...items.map(i => i.count));
     const bars = items.map((item, idx) => {
@@ -331,12 +392,12 @@ function renderSentimentDistChart(elId, summary) {
         const x = 40 + idx * 120;
         const y = 165 - barH;
         return `
-            <rect x="${x}" y="${y}" width="64" height="${barH}" rx="6" fill="${item.color}">
+            <rect x="${x}" y="${y}" width="64" height="${barH}" rx="8" fill="${item.color}" opacity="0.9">
                 <title>${item.label}: ${item.count} (${item.pct}%)</title>
             </rect>
-            <text x="${x + 32}" y="${y - 6}" text-anchor="middle" font-size="12" font-weight="700" fill="#0F172A">${item.count}</text>
-            <text x="${x + 32}" y="185" text-anchor="middle" font-size="12" font-weight="600" fill="#334155">${item.label}</text>
-            <text x="${x + 32}" y="200" text-anchor="middle" font-size="11" fill="#64748B">${item.pct}%</text>
+            <text x="${x + 32}" y="${y - 8}" text-anchor="middle" font-size="12" font-weight="700" fill="#F8FAFC">${item.count}</text>
+            <text x="${x + 32}" y="185" text-anchor="middle" font-size="12" font-weight="600" fill="#CBD5E1">${item.label}</text>
+            <text x="${x + 32}" y="200" text-anchor="middle" font-size="11" fill="#94A3B8">${item.pct}%</text>
         `;
     }).join("");
     el.innerHTML = `<svg viewBox="0 0 380 212" style="width:100%;max-width:420px;height:auto;">${bars}</svg>`;
@@ -357,9 +418,9 @@ function renderRatingStackedChart(elId, rows) {
             <div class="bar-row">
                 <strong>${escapeHtml(r.star_bucket)}</strong>
                 <div class="bar-track" title="+${r.Positive || 0} / ~${r.Neutral || 0} / -${r.Negative || 0}">
-                    <div class="bar-seg" style="width:${pW}%;background:#16A34A;"></div>
-                    <div class="bar-seg" style="width:${uW}%;background:#D97706;"></div>
-                    <div class="bar-seg" style="width:${nW}%;background:#DC2626;"></div>
+                    <div class="bar-seg" style="width:${pW}%;background:#22C55E;"></div>
+                    <div class="bar-seg" style="width:${uW}%;background:#F59E0B;"></div>
+                    <div class="bar-seg" style="width:${nW}%;background:#F43F5E;"></div>
                 </div>
                 <span class="muted-text">${tot} rev</span>
             </div>
@@ -373,39 +434,55 @@ function renderTrendSvgChart(elId, rows) {
         el.innerHTML = `<div class="muted-text">Insufficient timestamped periods for a temporal trend chart.</div>`;
         return;
     }
-    const w = 680, h = 210, padL = 42, padR = 20, padT = 18, padB = 34;
+    const w = 680, h = 215, padL = 42, padR = 20, padT = 18, padB = 34;
     const plotW = w - padL - padR;
     const plotH = h - padT - padB;
     const maxY = Math.max(1, ...rows.flatMap(r => [r.Positive || 0, r.Neutral || 0, r.Negative || 0]));
 
-    const buildPath = (key) => rows.map((r, i) => {
+    const buildCoords = (key) => rows.map((r, i) => {
         const x = padL + (i / Math.max(1, rows.length - 1)) * plotW;
         const y = padT + plotH - ((r[key] || 0) / maxY) * plotH;
-        return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(" ");
+        return { x, y };
+    });
+
+    const buildPath = (key) => buildCoords(key)
+        .map((pt, i) => `${i === 0 ? "M" : "L"}${pt.x.toFixed(1)},${pt.y.toFixed(1)}`)
+        .join(" ");
+
+    const posCoords = buildCoords("Positive");
+    const posArea = posCoords.length
+        ? `${buildPath("Positive")} L${posCoords[posCoords.length - 1].x.toFixed(1)},${(padT + plotH).toFixed(1)} L${posCoords[0].x.toFixed(1)},${(padT + plotH).toFixed(1)} Z`
+        : "";
 
     const xLabels = [0, Math.floor((rows.length - 1) / 2), rows.length - 1]
         .filter((v, i, a) => a.indexOf(v) === i)
         .map(idx => {
             const x = padL + (idx / Math.max(1, rows.length - 1)) * plotW;
-            return `<text x="${x}" y="${h - 8}" text-anchor="middle" font-size="11" fill="#64748B">${escapeHtml(rows[idx].period)}</text>`;
+            return `<text x="${x}" y="${h - 8}" text-anchor="middle" font-size="11" fill="#94A3B8">${escapeHtml(rows[idx].period)}</text>`;
         }).join("");
 
     el.innerHTML = `
         <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;">
-            <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="#CBD5E1"/>
-            <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="#CBD5E1"/>
-            <text x="${padL - 6}" y="${padT + 8}" text-anchor="end" font-size="11" fill="#64748B">${maxY}</text>
-            <text x="${padL - 6}" y="${padT + plotH}" text-anchor="end" font-size="11" fill="#64748B">0</text>
-            <path d="${buildPath("Positive")}" fill="none" stroke="#16A34A" stroke-width="2.5"/>
-            <path d="${buildPath("Neutral")}" fill="none" stroke="#D97706" stroke-width="2"/>
-            <path d="${buildPath("Negative")}" fill="none" stroke="#DC2626" stroke-width="2.5"/>
+            <defs>
+                <linearGradient id="trendPosGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#22D3EE" stop-opacity="0.34"/>
+                    <stop offset="100%" stop-color="#22D3EE" stop-opacity="0.0"/>
+                </linearGradient>
+            </defs>
+            <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${padT + plotH}" stroke="rgba(148,163,184,0.2)"/>
+            <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="rgba(148,163,184,0.2)"/>
+            <text x="${padL - 6}" y="${padT + 8}" text-anchor="end" font-size="11" fill="#94A3B8">${maxY}</text>
+            <text x="${padL - 6}" y="${padT + plotH}" text-anchor="end" font-size="11" fill="#94A3B8">0</text>
+            ${posArea ? `<path d="${posArea}" fill="url(#trendPosGrad)"/>` : ""}
+            <path d="${buildPath("Positive")}" fill="none" stroke="#22D3EE" stroke-width="2.6"/>
+            <path d="${buildPath("Neutral")}" fill="none" stroke="#F59E0B" stroke-width="2"/>
+            <path d="${buildPath("Negative")}" fill="none" stroke="#F43F5E" stroke-width="2.4"/>
             ${xLabels}
         </svg>
-        <div class="muted-text" style="margin-top:0.3rem;">
-            <span style="color:#16A34A;font-weight:700;">● Positive</span> &nbsp;
-            <span style="color:#D97706;font-weight:700;">● Neutral</span> &nbsp;
-            <span style="color:#DC2626;font-weight:700;">● Negative</span>
+        <div class="muted-text" style="margin-top:0.35rem;">
+            <span style="color:#22D3EE;font-weight:700;">● Positive</span> &nbsp;
+            <span style="color:#F59E0B;font-weight:700;">● Neutral</span> &nbsp;
+            <span style="color:#F43F5E;font-weight:700;">● Negative</span>
         </div>
     `;
 }
@@ -427,9 +504,9 @@ function renderAspectBars(elId, rows) {
             <div class="bar-row">
                 <span>${escapeHtml(r.aspect)}</span>
                 <div class="bar-track" title="+${r.positive_count} / ~${r.neutral_count} / -${r.negative_count}">
-                    <div class="bar-seg" style="width:${posW}%;background:#16A34A;"></div>
-                    <div class="bar-seg" style="width:${neuW}%;background:#D97706;"></div>
-                    <div class="bar-seg" style="width:${negW}%;background:#DC2626;"></div>
+                    <div class="bar-seg" style="width:${posW}%;background:#22C55E;"></div>
+                    <div class="bar-seg" style="width:${neuW}%;background:#F59E0B;"></div>
+                    <div class="bar-seg" style="width:${negW}%;background:#F43F5E;"></div>
                 </div>
                 <span class="muted-text">${r.total_mentions} (${r.positive_pct}%+)</span>
             </div>
@@ -446,7 +523,7 @@ function renderComplaintBars(elId, rows) {
     const maxCnt = Math.max(1, ...rows.map(r => r.count || 0));
     el.innerHTML = rows.map(r => {
         const w = ((r.count / maxCnt) * 100).toFixed(1);
-        const color = r.priority === "High" ? "#DC2626" : (r.priority === "Medium" ? "#D97706" : "#2563EB");
+        const color = r.priority === "High" ? "#F43F5E" : (r.priority === "Medium" ? "#F59E0B" : "#38BDF8");
         return `
             <div class="bar-row">
                 <span>${escapeHtml(r.complaint)}</span>
@@ -526,8 +603,8 @@ async function analyzeSingleReview() {
                 <div class="kpi-card">
                     <div class="kpi-label">${escapeHtml(lex.backend || "Lexicon Baseline")}</div>
                     <div style="margin:0.4rem 0;">${sentimentBadge(lex.sentiment)}</div>
-                    <div class="muted-text">Compound Polarity Score: <code>${lex.compound_score}</code> <em>(heuristic, not probability)</em></div>
-                    ${tr ? `<hr style="margin:0.7rem 0;border:none;border-top:1px solid #E2E8F0;"/><div class="kpi-label">${escapeHtml(tr.model_name)}</div><div style="margin-top:0.3rem;">${sentimentBadge(tr.sentiment)} ${tr.probability != null ? `(${tr.probability}%)` : ""}</div>` : ""}
+                    <div class="muted-text">Compound Polarity Score: <code>${lex.compound_score}</code></div>
+                    ${tr ? `<hr style="margin:0.7rem 0;border:none;border-top:1px solid rgba(148,163,184,0.16);"/><div class="kpi-label">${escapeHtml(tr.model_name)}</div><div style="margin-top:0.3rem;">${sentimentBadge(tr.sentiment)} ${tr.probability != null ? `(${tr.probability}%)` : ""}</div>` : ""}
                 </div>
             </div>
         `;
@@ -655,9 +732,9 @@ function resetInsightsEmptyState() {
     if (!container) return;
     container.innerHTML = `
         <div class="insights-empty-state">
-            <div class="insights-empty-icon">✨</div>
-            <h3>Ready to generate your Executive Report</h3>
-            <p class="muted-text">Click <strong>Generate AI Insights</strong> above to synthesize sentiment trends, top product strengths, weaknesses, recurring complaints, aspect performance, and prioritized recommendations.</p>
+            <div class="insights-empty-icon">✦</div>
+            <h3>Generate Executive Report</h3>
+            <p class="muted-text">Click <strong>Generate AI Insights</strong> to synthesize sentiment, strengths, complaints, and action items.</p>
         </div>
     `;
 }
